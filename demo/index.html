@@ -974,6 +974,7 @@ button.home-review-item:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
 .modal--plans { width: min(880px, 100%); }
 .modal--plans .modal-body { background: linear-gradient(#fff, #f4f8fc); }
 .plans-lead { margin: 0 0 6px; padding: 9px 12px; border-radius: 8px; background: #ecfdf5; color: #134e4a; font-size: 13px; }
+.plans-lead-action { margin: 8px 0 0; }
 .plan-cards { --plan: #2563eb; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: center; padding: 26px 8px 18px; }
 .plan-card { display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #fff;
   box-shadow: 0 2px 4px rgba(15, 23, 42, .05), 0 18px 40px -12px color-mix(in srgb, var(--plan) 45%, transparent); transition: transform .15s, box-shadow .15s; }
@@ -2591,6 +2592,18 @@ DTR.config = Object.freeze({
    */
   PRO_ONLY_FEATURES: Object.freeze({ MANUAL_DTR: 'manual-dtr', MY_DESIGN: 'my-design' }),
   PRO_ONLY_LABELS: Object.freeze({ 'manual-dtr': 'Add employee / Create a blank DTR', 'my-design': 'Set as my DTR design' }),
+  /*
+   * What a STANDARD user can already do instead of a Pro-only item (owner Dec-1: a Standard
+   * client wanted to type employee numbers, clicked "Add employee", saw the prices and thought
+   * the activation had failed). getpro.needPro shows the tip and a button to that Settings page.
+   */
+  PRO_ONLY_STANDARD_TIPS: Object.freeze({
+    'manual-dtr': Object.freeze({
+      tip: 'To type employee numbers or fix names of people already in your biometric file, use Settings → Employees. That is included in your Standard version. "Add employee" is only for a person who is not in the file.',
+      page: 'employees',
+      button: 'Open Employee List'
+    })
+  }),
 
   /*
    * ADD-ONS (owner Nov-26): paid separately, for ANY version (Free, Standard or Pro), lifetime,
@@ -12212,7 +12225,7 @@ DTR.ui = DTR.ui || {};
 
 DTR.ui.getPro = (function () {
   const { escapeHtml: esc, readFileAsText } = DTR.util;
-  const { PRICES, PAYMENT_METHODS, CONTACT, PRO_FEATURE_LABELS, PRO_ONLY_LABELS, ADD_ON_LABELS, ADD_ON_PRICES, STANDARD_FEATURE_LABELS, EDITIONS, PASS_DAYS, PASS_REMIND_DAYS, MONTH_NAMES, FREE_FIXES_PER_MONTH, SUITE_NAME } = DTR.config;
+  const { PRICES, PAYMENT_METHODS, CONTACT, PRO_FEATURE_LABELS, PRO_ONLY_LABELS, PRO_ONLY_STANDARD_TIPS, ADD_ON_LABELS, ADD_ON_PRICES, STANDARD_FEATURE_LABELS, EDITIONS, PASS_DAYS, PASS_REMIND_DAYS, MONTH_NAMES, FREE_FIXES_PER_MONTH, SUITE_NAME } = DTR.config;
   const dialogs = DTR.ui.dialogs;
 
   const isPro = () => DTR.licenseGate.isPro();
@@ -12401,20 +12414,25 @@ DTR.ui.getPro = (function () {
       </div>`;
   }
 
-  /** "Choose your version": three price cards; Buy Now shows how to pay for that one. `lead` = why it opened (HTML). */
-  function plans(lead) {
+  /**
+   * "Choose your version": three price cards; Buy Now shows how to pay for that one.
+   * `lead` = why it opened (HTML). `action` (optional) = { label, run }: a button under the lead
+   * that closes this window and does something else (e.g. opens the Employee List).
+   */
+  function plans(lead, action) {
     const list = planList();
     dialogs.open({
       title: 'Choose your version',
       className: 'modal--plans',
       body: `
-        ${lead ? `<p class="plans-lead">${lead}</p>` : ''}
+        ${lead ? `<div class="plans-lead">${lead}${action ? `<p class="plans-lead-action"><button class="btn btn-primary btn-sm" id="plans-action">${esc(action.label)}</button></p>` : ''}</div>` : ''}
         <div class="plan-cards">${list.map(planCard).join('')}</div>
         <div class="plan-pay" hidden></div>
         <div class="plan-contact">${contactHtml()}</div>`,
       footer: '<button class="btn btn-ghost" data-close>Not now</button><button class="btn btn-secondary" id="plans-key"><svg><use href="#i-upload"/></svg>I have a key…</button>',
-      onMount: (el) => {
+      onMount: (el, close) => {
         el.querySelector('#plans-key').addEventListener('click', chooseKeyFile);
+        if (action) el.querySelector('#plans-action').addEventListener('click', () => { close(); action.run(); });
         el.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', () => {
           const plan = list.find((p) => p.id === button.dataset.plan);
           el.querySelectorAll('.plan-card').forEach((c) => c.classList.toggle('is-chosen', c.classList.contains(`plan-card--${plan.id}`)));
@@ -12509,10 +12527,19 @@ DTR.ui.getPro = (function () {
     return false;
   }
 
-  /** A click on a Pro-only item (config PRO_ONLY_FEATURES): true with Pro; otherwise the versions open and false. */
+  /**
+   * A click on a Pro-only item (config PRO_ONLY_FEATURES): true with Pro; otherwise the versions
+   * open and false. A paid Standard copy is first told it IS activated, plus what Standard can
+   * already do instead (config PRO_ONLY_STANDARD_TIPS), so the price cards never look like a
+   * failed activation.
+   */
   function needPro(feature) {
     if (isPro()) return true;
-    plans(`<b>${esc(PRO_ONLY_LABELS[feature])}</b> comes with Pro.`);
+    const label = `<b>${esc(PRO_ONLY_LABELS[feature])}</b> comes with Pro.`;
+    if (gate().isFree()) { plans(label); return false; }
+    const tip = PRO_ONLY_STANDARD_TIPS[feature];
+    const lead = `<b>You are activated as Standard. Nothing is wrong with your license.</b> ${label}${tip ? ` ${esc(tip.tip)}` : ''}`;
+    plans(lead, tip && { label: tip.button, run: () => DTR.ui.settings.open(tip.page) });
     return false;
   }
 

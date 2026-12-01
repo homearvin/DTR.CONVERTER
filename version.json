@@ -1,20 +1,22 @@
 {
-  "latest": "1.38.2",
-  "released": "2026-11-26",
+  "latest": "1.45.0",
+  "released": "2026-12-01",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Pro: Teacher DTR (compact) now has the TOTAL row (total hours and minutes), like the other layouts. Turn it on or off in DTR layout > Time headings > \"Show TOTAL row\".",
-    "Pro: \"Set as my DTR design\" in DTR layout. Your chosen design is used for this month, every new month and newly added employees."
+    "The app is now called School Office Tools. Same program, same saved work, same key - it just does more than DTRs now. Pick a tool on the first screen.",
+    "NEW, free to try until Jan 31, 2027: Leave Forms. It fills the official CS Form No. 6, keeps each employee's VL / SL or a teacher's service credits, and writes approved leave on the DTR by itself. Please tell us if the form comes out correct for your office - there is a \"Tell us how it went\" button inside it.",
+    "The Settings window was rebuilt: School & office, Who signs, Employees, Holidays & suspensions, and Backup & updates, all in one place and much easier to read.",
+    "Fixed: the Add employee button showed a line of computer text, and the Employee List cut off names and the Category and Signed by boxes."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.38.2/DTR-Converter-1.38.2-portable.zip",
-    "sha256": "8f0fe3aa2eb5a2984a5f6dc4b10cd6dc90b73df6781fa5e63188b9a50c406c51",
-    "size": 12227939,
-    "signature": "ZTAP87N12bmk/ri6VGbM2Vs3GEjCr1OuxAdO1gxIpbruZUckQmq7D+4kCJnADMCMADa0R6Bj4XlIElq82R1nCw=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.0/School-Office-Tools-1.45.0-portable.zip",
+    "sha256": "81c20e1fa235b79a622166c647c9cfb739f17b56f3d8e54267e3ad35196f3ae9",
+    "size": 12403747,
+    "signature": "2kQ97nAi1LXAANs+D74q7eo0nFRhZng+QCER5Pl+Tt4ESfbk92H7zSsRl3bWaJj9H7m8NZH1BF/Hm83V79ISAQ=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.38.2/DTR-Converter-1.38.2-setup.exe",
-    "sha256": "522de5166491aa731600091ce9fd9cf77752beae3bd834ba4cf8f025e7d973a0",
-    "size": 14171137
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.0/School-Office-Tools-1.45.0-setup.exe",
+    "sha256": "c4f8d6d0c6b2b174050537f20c37cdbd938fd12fddebd34425802f84f69e8e4c",
+    "size": 14348476
   }
 }
