@@ -1,4 +1,4 @@
-# DTR Converter
+# School Office Tools (formerly DTR Converter)
 
 Turn the biometric machine's attendance file into ready-to-print **CSC Form No. 48** Daily Time Records.
 An offline Windows app for Admin Officers of schools and offices, by **AZ Digital Marketing**.
