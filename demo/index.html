@@ -2485,7 +2485,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.45.0',
+    APP_VERSION: '1.45.1',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2869,6 +2869,7 @@ DTR.config = Object.freeze({
   FILE_FORMATS: Object.freeze({
     MANUAL: 'manual', TIMECARD: 'timecard',
     CLOCK_TABLE: 'clock-table',
+    ATTENDANCE_GRID: 'attendance-grid',
     STANDARD_REPORT: 'standard-report',
     PUNCH_REPORT: 'punch-report',
     MONTHLY_STATEMENT: 'monthly-statement',
@@ -2880,6 +2881,7 @@ DTR.config = Object.freeze({
   FILE_FORMAT_LABELS: Object.freeze({
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
+    'attendance-grid': 'Attendance Record (daily grid)',
     'standard-report': 'Attendance Record Report (StandardReport)',
     'punch-report': 'Monthly Punch Report',
     'monthly-statement': 'Monthly Statement Report',
@@ -3820,6 +3822,67 @@ DTR.readers.standardReport = (function () {
   }
 
   return { NEEDS_PERIOD, id: FILE_FORMATS.STANDARD_REPORT, detect: (sheets) => sheets.some(matches), read };
+})();
+
+</script>
+  <script>
+/* Monthly Attendance Record grid in multi-report exports. Other sheets contain
+ * calculations or selected punches, so only the daily grid supplies records. */
+window.DTR = window.DTR || {};
+DTR.readers = DTR.readers || {};
+DTR.readers.attendanceGrid = (function () {
+  const { cells } = DTR.readers;
+  const { daysInMonth, pad2 } = DTR.util;
+  const text = value => String(value ?? '').trim();
+  const header = row => ['employee id', 'name', 'department'].every((label, i) => text(row[i]).toLowerCase() === label);
+  const matches = sheet => sheet.rows.some(row => /^attendance record$/i.test(text(row[0])))
+    && sheet.rows.some(header);
+
+  function read(sheets) {
+    const grids = sheets.filter(matches);
+    if (grids.length !== 1) throw new Error('Several Attendance Record grids were found. Export one grid at a time.');
+    const { rows } = grids[0];
+    const headerIndex = rows.findIndex(header);
+    const captions = rows.slice(0, headerIndex).map(row => text(row[0])).filter(v => /^made date\s*:/i.test(v));
+    const range = captions.length === 1 && /^made date\s*:\s*(\d{4}\/\d{1,2}\/\d{1,2})\s*-\s*(\d{4}\/\d{1,2}\/\d{1,2})$/i.exec(captions[0]);
+    if (!range) throw new Error('The Attendance Record grid needs one Made Date range.');
+    const start = cells.date(range[1]), end = cells.date(range[2]);
+    const [year, month, first] = start.split('-').map(Number);
+    const last = Number(end.slice(8));
+    if (start.slice(0, 7) !== end.slice(0, 7) || month < 1 || month > 12 || first < 1 || first > last || last > daysInMonth(year, month)) {
+      throw new Error('The Attendance Record grid needs a valid range within one month.');
+    }
+    const days = new Map();
+    rows[headerIndex].forEach((value, col) => {
+      if (col < 3 || !text(value)) return;
+      const day = Number(value);
+      if (!/^\d{1,2}$/.test(text(value)) || day < first || day > last || days.has(day)) throw new Error('Invalid or repeated day heading in the Attendance Record grid.');
+      days.set(day, col);
+    });
+    if (days.size !== last - first + 1) throw new Error('A day heading is missing from the Attendance Record grid.');
+    const dayCols = new Set(days.values());
+    const seen = new Set(), employees = [];
+    for (const row of rows.slice(headerIndex + 1)) {
+      if (!row.some(v => text(v))) continue;
+      const id = cells.employeeId(row[0]);
+      if (!id || seen.has(id)) throw new Error('Missing or repeated employee ID in the Attendance Record grid.');
+      seen.add(id);
+      if (row.some((v, col) => col >= 3 && !dayCols.has(col) && text(v))) throw new Error('An attendance cell has no day heading.');
+      const employee = { id, rawName: text(row[1]), days: {} };
+      for (const [day, col] of days) {
+        const iso = start.slice(0, 8) + pad2(day);
+        const tokens = text(row[col]).split(/\s+/).filter(Boolean);
+        employee.days[iso] = tokens.map(token => {
+          const clock = /^\d{1,2}:[0-5]\d(?::[0-5]\d)?$/.test(token) && cells.time(token);
+          if (!clock) throw new Error(`Unreadable Attendance Record time for employee ${id} on ${iso}.`);
+          return clock;
+        });
+      }
+      employees.push(employee);
+    }
+    return { format: DTR.config.FILE_FORMATS.ATTENDANCE_GRID, periodText: { start, end }, employees, warnings: [] };
+  }
+  return { id: DTR.config.FILE_FORMATS.ATTENDANCE_GRID, detect: sheets => sheets.some(matches), read };
 })();
 
 </script>
@@ -5246,7 +5309,7 @@ DTR.parser = (function () {
   const R = DTR.readers;
 
   /* Most specific first: the Timecard Report also contains dates and times. */
-  const READERS = [R.timecard, R.clockTable, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
+  const READERS = [R.timecard, R.clockTable, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
   const TEXT_FILE = /\.(csv|txt|dat)$/i;
 
   class SourceFormatError extends Error {}
@@ -5393,7 +5456,7 @@ DTR.parser = (function () {
   function forMonth(parsed, monthKey) {
     const month = parsed.months.find((m) => m.key === monthKey) || parsed.months[0];
     const isReport = parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE
-      || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
+      || parsed.format === FILE_FORMATS.ATTENDANCE_GRID || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
       || parsed.format === FILE_FORMATS.MONTHLY_STATEMENT || parsed.format === FILE_FORMATS.EMPLOYEE_TABLE || parsed.format === FILE_FORMATS.STAFF_TIMETABLE || parsed.format === FILE_FORMATS.TIMESHEET || parsed.format === FILE_FORMATS.UID_DAILY || parsed.format === FILE_FORMATS.DAILY_SUMMARY || parsed.format === FILE_FORMATS.DAILY_PAIRS || parsed.format === FILE_FORMATS.ATTENDANCE_RECORDS || parsed.format === FILE_FORMATS.CARD_REPORT || parsed.format === FILE_FORMATS.RECORD_REPORT;
 
     const periodText = parsed.periods?.[month.key] || parsed.periodText;

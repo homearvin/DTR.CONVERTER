@@ -1,22 +1,19 @@
 {
-  "latest": "1.45.0",
-  "released": "2026-12-01",
+  "latest": "1.45.1",
+  "released": "2026-12-02",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "The app is now called School Office Tools. Same program, same saved work, same key - it just does more than DTRs now. Pick a tool on the first screen.",
-    "NEW, free to try until Jan 31, 2027: Leave Forms. It fills the official CS Form No. 6, keeps each employee's VL / SL or a teacher's service credits, and writes approved leave on the DTR by itself. Please tell us if the form comes out correct for your office - there is a \"Tell us how it went\" button inside it.",
-    "The Settings window was rebuilt: School & office, Who signs, Employees, Holidays & suspensions, and Backup & updates, all in one place and much easier to read.",
-    "Fixed: the Add employee button showed a line of computer text, and the Employee List cut off names and the Category and Signed by boxes."
+    "Improved AllReport Excel imports. The Attendance Record grid now supplies all recorded times, including repeated taps, and retains employees with blank days."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.0/School-Office-Tools-1.45.0-portable.zip",
-    "sha256": "81c20e1fa235b79a622166c647c9cfb739f17b56f3d8e54267e3ad35196f3ae9",
-    "size": 12403747,
-    "signature": "2kQ97nAi1LXAANs+D74q7eo0nFRhZng+QCER5Pl+Tt4ESfbk92H7zSsRl3bWaJj9H7m8NZH1BF/Hm83V79ISAQ=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.1/School-Office-Tools-1.45.1-portable.zip",
+    "sha256": "75f7374da3c0fce4568e64ee94ca109f4a92efdda4441d5fad64e168d880e43b",
+    "size": 13442753,
+    "signature": "8wRLDHvC25m5P+uk4J8XJ0GpJv2pYaGCJXn0x23WqQT15C7T7y03BCmSi4vvUh0A+I2lGSarDK2wZBjb3NjcDw=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.0/School-Office-Tools-1.45.0-setup.exe",
-    "sha256": "c4f8d6d0c6b2b174050537f20c37cdbd938fd12fddebd34425802f84f69e8e4c",
-    "size": 14348476
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.1/School-Office-Tools-1.45.1-setup.exe",
+    "sha256": "7da5a040bc574aa53be4ce388a2448dc3baaa3cb55b0d3a0b5ce1be9c7cdc23c",
+    "size": 15376645
   }
 }
