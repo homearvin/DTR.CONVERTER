@@ -1825,6 +1825,17 @@ body.sot-open #modal-root, body.sot-open #toast-root { position: relative; z-ind
 .sot-brand b { font: 400 1.6rem var(--sot-font); letter-spacing: -.4px; }
 .sot-bar-title { font: 400 1.3rem var(--sot-font); letter-spacing: -.3px; }
 .sot-ver { margin-left: auto; font-size: .8rem; color: #cfe6ff; }
+@media screen {
+  #blue-header, .sot-bar { flex-wrap: wrap; }
+  #blue-header .suite-actions { margin-inline-start: auto; }
+  @media (min-width: 1101px) and (max-width: 1450px) {
+    #blue-header .blue-nav button { padding-inline: 10px; }
+  }
+  .suite-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .suite-actions button { background: transparent; border: 1px solid #ffffff85; border-radius: 7px; color: inherit; font: 600 13px/1.3 "Segoe UI", sans-serif; cursor: pointer; padding: 7px 11px; }
+  .suite-actions button:hover { background: #ffffff20; }
+  .suite-actions button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+}
 .sot-back { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: #fff; font-weight: 600; font-size: .92rem; padding: 7px 12px 7px 6px; border-radius: 10px; }
 .sot-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .sot-back:hover { background: linear-gradient(#68b2ff45, #4998ed4d); }
@@ -2485,7 +2496,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.45.1',
+    APP_VERSION: '1.46.0',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -17212,7 +17223,6 @@ DTR.ui.update = (function () {
   let checked = false;
   let onChange = () => {};
   let checking = null;
-  let settingsRoot = null;
 
   const post = (url) => fetch(url, { method: 'POST', cache: 'no-store' }).then((r) => r.json());
   const get = (url) => fetch(url, { cache: 'no-store' }).then((r) => r.json());
@@ -17252,12 +17262,12 @@ DTR.ui.update = (function () {
   }
 
   function refreshSettings() {
-    if (settingsRoot && settingsRoot.isConnected && settingsRoot.querySelector('[data-update-settings]')) renderSettings(settingsRoot);
+    document.querySelectorAll('[data-update-panel]').forEach(renderSettings);
   }
 
   /** A permanent recovery route if a reminder was dismissed or the opening check was offline. */
   function renderSettings(root) {
-    settingsRoot = root;
+    root.setAttribute('data-update-panel', '');
     if (DTR.config.DEMO_MODE) {
       root.innerHTML = '<section class="sx-card" data-update-settings><div class="sx-card-head"><div><h3>Online demo</h3>'
         + '<p>The demo is updated on the website. Desktop updates are available in the installed app.</p></div></div>'
@@ -17274,18 +17284,30 @@ DTR.ui.update = (function () {
     root.innerHTML = '<section class="sx-card" data-update-settings>'
       + '<div class="sx-card-head"><div><h3>Application updates</h3>'
       + '<p>New versions are downloaded from the website. Your months, names and settings are kept.</p></div>'
-      + '<div class="sx-head-actions"><button class="sx-btn" id="update-check-now"' + (busy ? ' disabled' : '') + '>Check for updates</button></div></div>'
+      + '<div class="sx-head-actions"><button class="sx-btn" data-check-now' + (busy ? ' disabled' : '') + '>Check for updates</button></div></div>'
       + '<div class="sx-card-body"><dl class="sx-facts">'
       + '<div><dt>Installed version</dt><dd>' + esc(DTR.config.SUITE_NAME) + ' v' + esc(DTR.config.APP_VERSION) + '</dd></div>'
       + '<div><dt>Update status</dt><dd role="status">' + esc(message) + '</dd></div>'
       + (checkedAt ? '<div><dt>Last checked</dt><dd>' + esc(checkedAt) + '</dd></div>' : '')
       + '</dl></div>'
-      + '</section>' + bannerHtml('settings-update-banner');
-    root.querySelector('#update-check-now').onclick = () => {
+      + '</section>' + bannerHtml(root.id === 'quick-update-panel' ? 'quick-update-banner' : 'settings-update-banner');
+    root.querySelector('[data-check-now]').onclick = () => {
       if (DTR.ui.shell.showUpdate) DTR.ui.shell.showUpdate();
       checkNow();
     };
     wire(root);
+  }
+
+  function openDialog() {
+    DTR.ui.dialogs.open({
+      title: 'School Office Tools updates',
+      body: '<div id="quick-update-panel"></div>',
+      autoFocus: false,
+      onMount(el) {
+        renderSettings(el.querySelector('#quick-update-panel'));
+        checkNow();
+      }
+    });
   }
 
   function poll() {
@@ -17359,7 +17381,7 @@ DTR.ui.update = (function () {
     }));
   }
 
-  return { checkOnce, checkNow, bannerHtml, wire, renderSettings };
+  return { checkOnce, checkNow, bannerHtml, wire, renderSettings, openDialog };
 })();
 
 </script>
@@ -17539,6 +17561,13 @@ DTR.ui.shell = (function () {
   const { escapeHtml: esc } = DTR.util;
   let dismissed = false;
   const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  function appActions() {
+    if (DTR.config.DEMO_MODE) return '';
+    return `<div class="suite-actions" role="group" aria-label="Application actions">
+      <button type="button" data-suite-action="license">Activate license</button>
+      <button type="button" data-suite-action="updates">Check for updates</button>
+    </div>`;
+  }
   function renderUpdate() {
     const box = document.getElementById('blue-update');
     box.innerHTML = dismissed ? '' : DTR.ui.update.bannerHtml();
@@ -17565,7 +17594,7 @@ DTR.ui.shell = (function () {
         <button data-tools title="Back to ${esc(DTR.config.SUITE_NAME)}: DTR, Leave Forms, Forms">${icon('folder')}All tools</button>
         <button data-nav="settings">${icon('settings')}Settings</button>
         <button data-nav="help" aria-label="Help guide" title="Help guide">${icon('help')}</button>
-      </nav>`;
+      </nav>${appActions()}`;
     document.querySelectorAll('#blue-header [data-page]').forEach(b => b.onclick = () => { if (b.dataset.page !== 'review') DTR.ui.home.show(b.dataset.page); });
     const tools = document.querySelector('#blue-header [data-tools]');
     if (tools) tools.onclick = () => DTR.ui.tools.show('tools');   // School Office Tools: the first screen
@@ -17573,9 +17602,18 @@ DTR.ui.shell = (function () {
     const passBox = document.getElementById('blue-pass');   // the Free strip / 30-day Pro pass: last days
     if (passBox) passBox.innerHTML = DTR.ui.getPro.accessBanner() || DTR.ui.getPro.freeBanner() || DTR.ui.getPro.passBanner();
   }
-  function init() { render(); DTR.ui.update.checkOnce(renderUpdate); }
+  function init() {
+    // Both the DTR header and the School Tools header are redrawn during navigation.
+    document.addEventListener('click', event => {
+      const action = event.target.closest('[data-suite-action]')?.dataset.suiteAction;
+      if (action === 'license') DTR.ui.getPro.chooseKeyFile();
+      if (action === 'updates') DTR.ui.update.openDialog();
+    });
+    render();
+    DTR.ui.update.checkOnce(renderUpdate);
+  }
   function showUpdate() { dismissed = false; renderUpdate(); }
-  return { init, render, showUpdate };
+  return { init, render, showUpdate, appActions };
 })();
 
 </script>
@@ -18829,7 +18867,7 @@ DTR.ui.tools = (function () {
     root.innerHTML = `<div class="sot-shell">
       <header class="sot-bar"><span class="sot-brand"><b>${esc(SUITE_NAME)}</b></span>
         <span class="sot-ver">v${esc(APP_VERSION)}${OWNER_BUILD ? ' · owner build' : ''}</span>
-        <button type="button" class="sot-gear" data-sot-settings title="Settings shared by every tool">${ICONS.gear}Settings</button></header>
+        <button type="button" class="sot-gear" data-sot-settings title="Settings shared by every tool">${ICONS.gear}Settings</button>${DTR.ui.shell.appActions()}</header>
       <main class="sot-main sot-home">
         <div class="sot-hello"><h1>${esc(greeting())}</h1><p>${school ? `${esc(school)} · ` : ''}Pick a tool.</p></div>
         <div class="sot-tiles">${TOOLS.map(tileHtml).join('')}</div>
@@ -18842,7 +18880,7 @@ DTR.ui.tools = (function () {
   /** The thin bar on top of a tool page: back to all tools + the tool's name. */
   function barHtml(title) {
     return `<header class="sot-bar"><button type="button" class="sot-back" data-sot-back>${ICONS.back}All tools</button>
-      <span class="sot-bar-title">${esc(title)}</span><span class="sot-ver">${esc(SUITE_NAME)} v${esc(APP_VERSION)}</span></header>`;
+      <span class="sot-bar-title">${esc(title)}</span><span class="sot-ver">${esc(SUITE_NAME)} v${esc(APP_VERSION)}</span>${DTR.ui.shell.appActions()}</header>`;
   }
 
   function render() {

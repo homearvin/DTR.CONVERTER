@@ -1,19 +1,19 @@
 {
-  "latest": "1.45.1",
-  "released": "2026-12-02",
+  "latest": "1.46.0",
+  "released": "2026-12-03",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Improved AllReport Excel imports. The Attendance Record grid now supplies all recorded times, including repeated taps, and retains employees with blank days."
+    "Activate license and Check for updates are now in the top bar on Home, DTR, Leave Forms and Settings. Use either action directly from your current tool."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.1/School-Office-Tools-1.45.1-portable.zip",
-    "sha256": "75f7374da3c0fce4568e64ee94ca109f4a92efdda4441d5fad64e168d880e43b",
-    "size": 13442753,
-    "signature": "8wRLDHvC25m5P+uk4J8XJ0GpJv2pYaGCJXn0x23WqQT15C7T7y03BCmSi4vvUh0A+I2lGSarDK2wZBjb3NjcDw=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.0/School-Office-Tools-1.46.0-portable.zip",
+    "sha256": "cacceb8277cfefe67a77281d9694533ad2938785eeb356220f0a6ca30f18489c",
+    "size": 13441480,
+    "signature": "o8WsAtoFM5iwYlVBBpVVDd27YcC+wc7D9m+gXsx36/46QgqqlBsFj/7wMdc2qdLWYa/zBJdILAS6N4sJw2u1BA=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.45.1/School-Office-Tools-1.45.1-setup.exe",
-    "sha256": "7da5a040bc574aa53be4ce388a2448dc3baaa3cb55b0d3a0b5ce1be9c7cdc23c",
-    "size": 15376645
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.0/School-Office-Tools-1.46.0-setup.exe",
+    "sha256": "b1ce50e4612e40b5316a2003d39a3dd4e4fa64d641c670d525959288edb3d58a",
+    "size": 15375949
   }
 }
