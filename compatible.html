@@ -309,6 +309,12 @@ const FORMATS = [
     reads: ['All taps written in each day cell, in order', 'Employees with no taps stay listed', 'If the year is missing, the app asks you for it']
   },
   {
+    name: 'Attendance Details (machine punch log)', brand: null, types: ['xls', 'xlsx'],
+    lookFor: 'One row per punch, with No., Device ID, ID, Name, Att.Type and Att.Time headings.',
+    sample: [[['No.', 'hd'], ['Device ID', 'hd'], ['ID', 'hd'], ['Name', 'hd'], ['Att.Type', 'hd'], ['Att.Time', 'hd']], ['1', '1', '0007', 'Sample Employee', 'Clock-in', ['2026-11-01 08:00', 'tm']]],
+    reads: ['Groups timestamps by employee ID. The monthly roster includes employees who recorded no taps.', 'Exception summaries are excluded.']
+  },
+  {
     name: 'Attendance Record (AllReport daily grid)', brand: null, types: ['xls', 'xlsx'],
     lookFor: 'An Attendance Record sheet with a Made Date range, employee ID, name, department and numbered days across the top.',
     sample: [[['Employee ID', 'hd'], ['Name', 'hd'], ['Department', 'hd'], ['1', 'hd']], ['0007', 'Sample Employee', 'Office', ['07:35 12:00 12:00 16:50', 'tm']]],

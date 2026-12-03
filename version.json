@@ -1,19 +1,19 @@
 {
-  "latest": "1.46.0",
+  "latest": "1.46.1",
   "released": "2026-12-03",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Activate license and Check for updates are now in the top bar on Home, DTR, Leave Forms and Settings. Use either action directly from your current tool."
+    "Attendance Details workbooks now group punches by employee ID, preserve the monthly roster and exclude exception summaries."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.0/School-Office-Tools-1.46.0-portable.zip",
-    "sha256": "cacceb8277cfefe67a77281d9694533ad2938785eeb356220f0a6ca30f18489c",
-    "size": 13441480,
-    "signature": "o8WsAtoFM5iwYlVBBpVVDd27YcC+wc7D9m+gXsx36/46QgqqlBsFj/7wMdc2qdLWYa/zBJdILAS6N4sJw2u1BA=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.1/School-Office-Tools-1.46.1-portable.zip",
+    "sha256": "7f4220e7cf106bb27346e49ac63bbe8f384ba329a8301188446dddd97606c7d8",
+    "size": 13443515,
+    "signature": "7Bzx+3iTUUGfkO/q7t0oMkrbXOhizltE4TotBe6xMxrq13CQBMmRppL6R0e8TOvea7VG3OU05VB5psikgiIUAg=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.0/School-Office-Tools-1.46.0-setup.exe",
-    "sha256": "b1ce50e4612e40b5316a2003d39a3dd4e4fa64d641c670d525959288edb3d58a",
-    "size": 15375949
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.1/School-Office-Tools-1.46.1-setup.exe",
+    "sha256": "677b5e1e47071ac378df936945c3f024df52a2f20b11846f596a8fefd98542b1",
+    "size": 15377564
   }
 }

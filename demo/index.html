@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.46.0',
+    APP_VERSION: '1.46.1',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2900,6 +2900,7 @@ DTR.config = Object.freeze({
   FILE_FORMATS: Object.freeze({
     MANUAL: 'manual', TIMECARD: 'timecard',
     CLOCK_TABLE: 'clock-table',
+    ATTENDANCE_DETAILS: 'attendance-details',
     ATTENDANCE_GRID: 'attendance-grid',
     STANDARD_REPORT: 'standard-report',
     PUNCH_REPORT: 'punch-report',
@@ -2912,6 +2913,7 @@ DTR.config = Object.freeze({
   FILE_FORMAT_LABELS: Object.freeze({
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
+    'attendance-details': 'Attendance Details (monthly punch report)',
     'attendance-grid': 'Attendance Record (daily grid)',
     'standard-report': 'Attendance Record Report (StandardReport)',
     'punch-report': 'Monthly Punch Report',
@@ -3914,6 +3916,97 @@ DTR.readers.attendanceGrid = (function () {
     return { format: DTR.config.FILE_FORMATS.ATTENDANCE_GRID, periodText: { start, end }, employees, warnings: [] };
   }
   return { id: DTR.config.FILE_FORMATS.ATTENDANCE_GRID, detect: sheets => sheets.some(matches), read };
+})();
+
+</script>
+  <script>
+/* Attendance Details exports number their punch rows separately from the machine ID.
+ * Read only those event rows. The companion monthly grid supplies the period and
+ * roster, including employees without punches. */
+window.DTR = window.DTR || {};
+DTR.readers = DTR.readers || {};
+DTR.readers.attendanceDetails = (function () {
+  const { cells } = DTR.readers;
+  const { FILE_FORMATS, TAP_KINDS } = DTR.config;
+  const { daysInMonth, pad2 } = DTR.util;
+  const fields = ['no.', 'device id', 'id', 'name', 'att.type', 'att.time'];
+  const text = value => String(value ?? '').trim();
+  const header = row => row.map(v => text(v).toLowerCase());
+  function isHeader(row) {
+    if (!row.some(v => text(v).toLowerCase() === 'att.time')) return false;
+    const cols = header(row);
+    return fields.every(f => cols.includes(f));
+  }
+  const headingIndex = sheet => sheet.rows.slice(0, 8).findIndex(isHeader);
+  const isGrid = sheet => sheet.rows.some(r => /^attendance record report$/i.test(text(r[0])))
+    && sheet.rows.some(r => /^statistics date/i.test(text(r[0])));
+  const identity = /^ID:\s*(\S+)\s+Name:\s*(.*?)\s+Dept\.Name:\s*.*$/i;
+
+  function periodOf(grid) {
+    const captions = grid.rows.map(r => text(r[0])).filter(v => /^statistics date/i.test(v));
+    const match = captions.length === 1 && /^statistics date\s*:?\s*(\d{4}-\d\d-\d\d)\s*~\s*(\d{4}-\d\d-\d\d)(?:\s+create date:.*)?$/i.exec(captions[0]);
+    if (match) {
+      const start = cells.date(match[1]), end = cells.date(match[2]);
+      const [year, month, first] = start.split('-').map(Number);
+      if (month >= 1 && month <= 12 && start.slice(0,7) === end.slice(0,7) && first >= 1 && end >= start && +end.slice(8) <= daysInMonth(year, month)) return {start, end};
+    }
+    throw new Error('The Attendance Details workbook needs a valid monthly Statistics Date range.');
+  }
+
+  function read(sheets) {
+    const grids = sheets.filter(isGrid);
+    if (grids.length > 1) throw new Error('Several monthly employee grids were found. Export one report at a time.');
+    const period = grids.length ? periodOf(grids[0]) : null;
+    const people = new Map();
+    function person(id, name) {
+      if (!id) throw new Error('An Attendance Details employee has no machine ID.');
+      if (!people.has(id)) {
+        const days = {};
+        if (period) {
+          for (let day = +period.start.slice(8); day <= +period.end.slice(8); day++) days[period.start.slice(0,8) + pad2(day)] = [];
+        }
+        people.set(id, {id, rawName: '', nameAsWritten: true, days, kinds: {}});
+      }
+      const employee = people.get(id);
+      if (name && employee.rawName && name !== employee.rawName) throw new Error(`Conflicting names for Attendance Details ID ${id}.`);
+      if (name) employee.rawName = name;
+      return employee;
+    }
+    if (period) {
+      for (const row of grids[0].rows) {
+        const label = text(row[0]);
+        if (!/^ID:/i.test(label)) continue;
+        const match = identity.exec(label);
+        if (!match) throw new Error('Unreadable monthly employee ID or name heading.');
+        person(cells.employeeId(match[1]), text(match[2]));
+      }
+      if (!people.size) throw new Error('The monthly Attendance Details roster has no employee headings.');
+    }
+    for (const sheet of sheets) {
+      const index = headingIndex(sheet);
+      if (index < 0) continue;
+      const cols = header(sheet.rows[index]);
+      if (fields.some(f => cols.indexOf(f) !== cols.lastIndexOf(f))) throw new Error('Repeated Attendance Details heading.');
+      const idCol = cols.indexOf('id'), nameCol = cols.indexOf('name'), typeCol = cols.indexOf('att.type'), timeCol = cols.indexOf('att.time');
+      for (const row of sheet.rows.slice(index + 1)) {
+        if (!row.some(v => text(v)) || isHeader(row)) continue;
+        const e = person(cells.employeeId(row[idCol]), text(row[nameCol]));
+        const stamp = cells.dateTime(row[timeCol]);
+        if (!stamp || (period && (stamp.date < period.start || stamp.date > period.end))) throw new Error(`Missing, invalid or out-of-period punch for employee ${e.id}.`);
+        const type = text(row[typeCol]);
+        const kind = /^clock[- ]in$/i.test(type) ? TAP_KINDS.IN : /^clock[- ]out$/i.test(type) ? TAP_KINDS.OUT : null;
+        (e.days[stamp.date] ||= []).push(stamp.time);
+        (e.kinds[stamp.date] ||= []).push(kind);
+      }
+    }
+    for (const e of people.values()) for (const [date, kinds] of Object.entries(e.kinds)) {
+      const ordered = e.days[date].map((time,i) => ({time, kind:kinds[i]})).sort((a,b)=>a.time.localeCompare(b.time));
+      e.days[date] = ordered.map(t => t.time);
+      e.kinds[date] = ordered.map(t => t.kind);
+    }
+    return {format: period ? FILE_FORMATS.ATTENDANCE_DETAILS : FILE_FORMATS.PUNCH_LOG, employees:[...people.values()], periodText:period, warnings:[]};
+  }
+  return {id: FILE_FORMATS.ATTENDANCE_DETAILS, detect: sheets => sheets.some(s=>headingIndex(s) >= 0), read};
 })();
 
 </script>
@@ -5340,7 +5433,7 @@ DTR.parser = (function () {
   const R = DTR.readers;
 
   /* Most specific first: the Timecard Report also contains dates and times. */
-  const READERS = [R.timecard, R.clockTable, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
+  const READERS = [R.timecard, R.clockTable, R.attendanceDetails, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
   const TEXT_FILE = /\.(csv|txt|dat)$/i;
 
   class SourceFormatError extends Error {}
@@ -5394,7 +5487,13 @@ DTR.parser = (function () {
     }
     let workbook;
     try {
-      workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+      // XML spreadsheets from these machines declare a legacy Chinese code page.
+      // Decode it explicitly so names keep their original characters.
+      const legacyXml = /^\s*<\?xml\b[^?]*\bencoding=["'](?:gb2312|gbk|gb18030)["']/i.test(header)
+        && header.includes('urn:schemas-microsoft-com:office:spreadsheet');
+      workbook = legacyXml
+        ? XLSX.read(new TextDecoder('gb18030', { fatal: true }).decode(buffer), { type: 'string', cellDates: false })
+        : XLSX.read(buffer, { type: 'array', cellDates: false });
     } catch (err) {
       throw new SourceFormatError('This file could not be opened. Please choose the file downloaded from the biometric machine.');
     }
@@ -5487,7 +5586,7 @@ DTR.parser = (function () {
   function forMonth(parsed, monthKey) {
     const month = parsed.months.find((m) => m.key === monthKey) || parsed.months[0];
     const isReport = parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE
-      || parsed.format === FILE_FORMATS.ATTENDANCE_GRID || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
+      || parsed.format === FILE_FORMATS.ATTENDANCE_DETAILS || parsed.format === FILE_FORMATS.ATTENDANCE_GRID || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
       || parsed.format === FILE_FORMATS.MONTHLY_STATEMENT || parsed.format === FILE_FORMATS.EMPLOYEE_TABLE || parsed.format === FILE_FORMATS.STAFF_TIMETABLE || parsed.format === FILE_FORMATS.TIMESHEET || parsed.format === FILE_FORMATS.UID_DAILY || parsed.format === FILE_FORMATS.DAILY_SUMMARY || parsed.format === FILE_FORMATS.DAILY_PAIRS || parsed.format === FILE_FORMATS.ATTENDANCE_RECORDS || parsed.format === FILE_FORMATS.CARD_REPORT || parsed.format === FILE_FORMATS.RECORD_REPORT;
 
     const periodText = parsed.periods?.[month.key] || parsed.periodText;
