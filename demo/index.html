@@ -1815,6 +1815,24 @@ button.home-review-item:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
 
 #tools-root { position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--sot-paper); color: var(--sot-ink); font: 15px/1.55 var(--sot-font); }
 #tools-root[hidden] { display: none; }
+/* The online demo has one download link above every tool and dialog. Fixed
+   tool layers use the remaining viewport as their containing block. */
+#demo-stage { display: contents; }
+@media screen {
+  .is-demo body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .is-demo #demo-banner { flex: none; }
+  .is-demo #demo-stage { display: block; flex: 1; min-height: 0; contain: layout; }
+  .is-demo #demo-stage > .app { height: 100%; }
+  .is-demo .modal-backdrop { grid-template-rows: minmax(0, 1fr); }
+  .is-demo .modal-backdrop > .modal { max-height: 100%; }
+}
+@media screen and (max-width: 640px) {
+  .demo-banner { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 6px 12px; }
+  .demo-badge { justify-self: start; }
+  .demo-banner .btn { grid-column: 2; grid-row: 1; }
+  .demo-banner > span:nth-child(2) { grid-column: 1 / -1; font-size: 12px; }
+}
+@media print { #demo-banner { display: none; } }
 body.sot-open .app { visibility: hidden; }
 /* Windows from js/ui/leave.js open above the tools layer. */
 body.sot-open #modal-root, body.sot-open #toast-root { position: relative; z-index: 60; }
@@ -2424,8 +2442,9 @@ body.sot-open #modal-root, body.sot-open #toast-root { position: relative; z-ind
     </defs>
   </svg>
 
+  <div id="demo-banner"></div>
+  <div id="demo-stage">
   <div class="app blue-app">
-    <div id="demo-banner"></div>
     <div id="blue-update"></div>
     <div id="blue-pass"></div>
     <header id="blue-header"></header>
@@ -2458,6 +2477,7 @@ body.sot-open #modal-root, body.sot-open #toast-root { position: relative; z-ind
   <div id="tools-root" hidden></div>
   <div id="modal-root"></div>
   <div id="toast-root"></div>
+  </div><!-- demo-stage -->
   <input type="file" id="file-input" accept=".xls,.xlsx,.xlsm,.csv,.txt,.dat" hidden>
 
   <!-- order matters: each file only uses the ones above it -->
@@ -12869,7 +12889,7 @@ DTR.demo = (function () {
   function bannerHtml() {
     if (!active) return '';
     return `<div class="demo-banner"><span class="demo-badge">Demo</span>
-      <span>Try School Office Tools here. Your file is read <b>in this browser only</b> — never uploaded. The demo shows ${DEMO_EMPLOYEE_LIMIT} employees and marks every DTR "DEMO".</span>
+      <span>Files stay in this browser. DTR previews show up to ${DEMO_EMPLOYEE_LIMIT} employees and carry a demo watermark.</span>
       <a class="btn btn-primary btn-sm" href="${DEMO_DOWNLOAD_URL}" target="_top">Download the app — Free</a></div>`;
   }
 
