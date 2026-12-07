@@ -1,19 +1,19 @@
 {
-  "latest": "1.46.1",
-  "released": "2026-12-03",
+  "latest": "1.46.2",
+  "released": "2026-12-07",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Attendance Details workbooks now group punches by employee ID, preserve the monthly roster and exclude exception summaries."
+    "List of Logs workbooks with numbered day columns now import employee names, IDs and recorded taps directly from the daily grid, including employees with blank attendance."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.1/School-Office-Tools-1.46.1-portable.zip",
-    "sha256": "7f4220e7cf106bb27346e49ac63bbe8f384ba329a8301188446dddd97606c7d8",
-    "size": 13443515,
-    "signature": "7Bzx+3iTUUGfkO/q7t0oMkrbXOhizltE4TotBe6xMxrq13CQBMmRppL6R0e8TOvea7VG3OU05VB5psikgiIUAg=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.2/School-Office-Tools-1.46.2-portable.zip",
+    "sha256": "f209228d54e15db98c5ad5f66d3c72ef9d8c29fcd66d1cc3707e2816b356f59f",
+    "size": 13444438,
+    "signature": "jrcvEYk/aJA0+YQ9P21cIaXvDe2aU6v52t93Y6OPEnkJ/F6CCTrRjr+V6TMQHfQEmUYTrTRZhzk9KwQfo/mqAQ=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.1/School-Office-Tools-1.46.1-setup.exe",
-    "sha256": "677b5e1e47071ac378df936945c3f024df52a2f20b11846f596a8fefd98542b1",
-    "size": 15377564
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.2/School-Office-Tools-1.46.2-setup.exe",
+    "sha256": "ffcd56cf1176e9e7b74ca402f06048088197c28c2090307371fd76d69b92f6f9",
+    "size": 15378007
   }
 }

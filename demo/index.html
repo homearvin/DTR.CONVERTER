@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.46.1',
+    APP_VERSION: '1.46.2',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2914,7 +2914,7 @@ DTR.config = Object.freeze({
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
     'attendance-details': 'Attendance Details (monthly punch report)',
-    'attendance-grid': 'Attendance Record (daily grid)',
+    'attendance-grid': 'Attendance Record / List of Logs (daily grid)',
     'standard-report': 'Attendance Record Report (StandardReport)',
     'punch-report': 'Monthly Punch Report',
     'monthly-statement': 'Monthly Statement Report',
@@ -3867,19 +3867,38 @@ DTR.readers.attendanceGrid = (function () {
   const { cells } = DTR.readers;
   const { daysInMonth, pad2 } = DTR.util;
   const text = value => String(value ?? '').trim();
-  const header = row => ['employee id', 'name', 'department'].every((label, i) => text(row[i]).toLowerCase() === label);
-  const matches = sheet => sheet.rows.some(row => /^attendance record$/i.test(text(row[0])))
-    && sheet.rows.some(header);
+  const header = (row, idLabel) => [idLabel, 'name', 'department'].every((label, i) => text(row[i]).toLowerCase() === label);
+  function gridHeader(sheet) {
+    const logs = sheet.rows.some(row => /^list of logs$/i.test(text(row[0])));
+    if (!logs && !sheet.rows.some(row => /^attendance record$/i.test(text(row[0])))) return -1;
+    return sheet.rows.findIndex(row => header(row, logs ? 'no.' : 'employee id'));
+  }
+  const matches = sheet => gridHeader(sheet) >= 0;
+
+  function logRange(rows) {
+    // Duration can span merged cells. The final date often omits the year.
+    const captions = rows.filter(row => /^duration\s*:$/i.test(text(row[0])));
+    const value = captions.length === 1 && captions[0].slice(1).map(text).find(Boolean);
+    const match = /^(\d{4})\/(\d{1,2}\/\d{1,2})\s*~\s*(?:(\d{4})\/)?(\d{1,2}\/\d{1,2})(?:\s*\(.*\))?$/.exec(value);
+    if (!match) throw new Error('The List of Logs grid needs one readable Duration range.');
+    return [cells.date(match[1] + '/' + match[2]), cells.date((match[3] || match[1]) + '/' + match[4])];
+  }
+
+  function recordRange(rows) {
+    const captions = rows.map(row => text(row[0])).filter(v => /^made date\s*:/i.test(v));
+    const range = captions.length === 1 && /^made date\s*:\s*(\d{4}\/\d{1,2}\/\d{1,2})\s*-\s*(\d{4}\/\d{1,2}\/\d{1,2})$/i.exec(captions[0]);
+    if (!range) throw new Error('The Attendance Record grid needs one Made Date range.');
+    return [cells.date(range[1]), cells.date(range[2])];
+  }
 
   function read(sheets) {
     const grids = sheets.filter(matches);
     if (grids.length !== 1) throw new Error('Several Attendance Record grids were found. Export one grid at a time.');
     const { rows } = grids[0];
-    const headerIndex = rows.findIndex(header);
-    const captions = rows.slice(0, headerIndex).map(row => text(row[0])).filter(v => /^made date\s*:/i.test(v));
-    const range = captions.length === 1 && /^made date\s*:\s*(\d{4}\/\d{1,2}\/\d{1,2})\s*-\s*(\d{4}\/\d{1,2}\/\d{1,2})$/i.exec(captions[0]);
-    if (!range) throw new Error('The Attendance Record grid needs one Made Date range.');
-    const start = cells.date(range[1]), end = cells.date(range[2]);
+    const headerIndex = gridHeader(grids[0]);
+    const logs = header(rows[headerIndex], 'no.');
+    const captions = rows.slice(0, headerIndex);
+    const [start, end] = logs ? logRange(captions) : recordRange(captions);
     const [year, month, first] = start.split('-').map(Number);
     const last = Number(end.slice(8));
     if (start.slice(0, 7) !== end.slice(0, 7) || month < 1 || month > 12 || first < 1 || first > last || last > daysInMonth(year, month)) {
@@ -3895,13 +3914,19 @@ DTR.readers.attendanceGrid = (function () {
     if (days.size !== last - first + 1) throw new Error('A day heading is missing from the Attendance Record grid.');
     const dayCols = new Set(days.values());
     const seen = new Set(), employees = [];
-    for (const row of rows.slice(headerIndex + 1)) {
+    const body = rows.slice(headerIndex + 1);
+    // Only skip a weekday heading directly below the numbered days.
+    const weekday = /^(su|mo|tu|we|th|fr|sa|sun|mon|tue|wed|thu|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i;
+    if (logs && body.length && !body[0].slice(0, 3).some(v => text(v))
+        && [...dayCols].every(col => weekday.test(text(body[0][col])))) body.shift();
+    for (const row of body) {
       if (!row.some(v => text(v))) continue;
       const id = cells.employeeId(row[0]);
       if (!id || seen.has(id)) throw new Error('Missing or repeated employee ID in the Attendance Record grid.');
       seen.add(id);
       if (row.some((v, col) => col >= 3 && !dayCols.has(col) && text(v))) throw new Error('An attendance cell has no day heading.');
       const employee = { id, rawName: text(row[1]), days: {} };
+      if (logs) employee.nameAsWritten = true;
       for (const [day, col] of days) {
         const iso = start.slice(0, 8) + pad2(day);
         const tokens = text(row[col]).split(/\s+/).filter(Boolean);

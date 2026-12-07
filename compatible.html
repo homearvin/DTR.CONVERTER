@@ -315,6 +315,12 @@ const FORMATS = [
     reads: ['Groups timestamps by employee ID. The monthly roster includes employees who recorded no taps.', 'Exception summaries are excluded.']
   },
   {
+    name: 'List of Logs (daily grid)', brand: null, types: ['xls', 'xlsx'],
+    lookFor: 'A Duration range above No., Name, Department and numbered days. A row of weekdays can appear under the day numbers.',
+    sample: [[['No.', 'hd'], ['Name', 'hd'], ['Department', 'hd'], ['1', 'hd']], ['0007', 'Sample Employee', 'Office', ['07:35 16:50', 'tm']]],
+    reads: ['Uses the employee numbers, names and individual punches in the daily grid.', 'Keeps blank days and employees with no punches. Ignores shifts and calculated reports.']
+  },
+  {
     name: 'Attendance Record (AllReport daily grid)', brand: null, types: ['xls', 'xlsx'],
     lookFor: 'An Attendance Record sheet with a Made Date range, employee ID, name, department and numbered days across the top.',
     sample: [[['Employee ID', 'hd'], ['Name', 'hd'], ['Department', 'hd'], ['1', 'hd']], ['0007', 'Sample Employee', 'Office', ['07:35 12:00 12:00 16:50', 'tm']]],
