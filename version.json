@@ -1,19 +1,19 @@
 {
-  "latest": "1.46.2",
-  "released": "2026-12-07",
+  "latest": "1.46.3",
+  "released": "2026-12-08",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "List of Logs workbooks with numbered day columns now import employee names, IDs and recorded taps directly from the daily grid, including employees with blank attendance."
+    "School Daily Time Record PDFs with selectable text now import in the Windows app. Employee names, IDs, and the four recorded time columns are preserved, including missing times."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.2/School-Office-Tools-1.46.2-portable.zip",
-    "sha256": "f209228d54e15db98c5ad5f66d3c72ef9d8c29fcd66d1cc3707e2816b356f59f",
-    "size": 13444438,
-    "signature": "jrcvEYk/aJA0+YQ9P21cIaXvDe2aU6v52t93Y6OPEnkJ/F6CCTrRjr+V6TMQHfQEmUYTrTRZhzk9KwQfo/mqAQ=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.3/School-Office-Tools-1.46.3-portable.zip",
+    "sha256": "50440e4e1056a1390674c7a34790a97df01cec432c60c2938b320c31f1d32d61",
+    "size": 14495104,
+    "signature": "YOgLB0t6ZBebiG7z6O2GiDvtsPuGn2pPXTcRBDtLD2KhsWuiSFl4LapCXqz+GCQc/OIH02yU7xeqi32VE/h/Cw=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.2/School-Office-Tools-1.46.2-setup.exe",
-    "sha256": "ffcd56cf1176e9e7b74ca402f06048088197c28c2090307371fd76d69b92f6f9",
-    "size": 15378007
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.3/School-Office-Tools-1.46.3-setup.exe",
+    "sha256": "221230570d4c87ea5e9b1767592e92f2922c6b27985b7684d25b3a664982f847",
+    "size": 16417443
   }
 }

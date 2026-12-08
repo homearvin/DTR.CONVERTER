@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.46.2',
+    APP_VERSION: '1.46.3',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2901,6 +2901,7 @@ DTR.config = Object.freeze({
     MANUAL: 'manual', TIMECARD: 'timecard',
     CLOCK_TABLE: 'clock-table',
     ATTENDANCE_DETAILS: 'attendance-details',
+    SCHOOL_DTR_PDF: 'school-dtr-pdf',
     ATTENDANCE_GRID: 'attendance-grid',
     STANDARD_REPORT: 'standard-report',
     PUNCH_REPORT: 'punch-report',
@@ -2911,6 +2912,7 @@ DTR.config = Object.freeze({
     CARD_REPORT: 'card-report', RECORD_REPORT: 'record-report', PUNCH_LOG: 'punch-log'
   }),
   FILE_FORMAT_LABELS: Object.freeze({
+    'school-dtr-pdf': 'School Daily Time Record PDF',
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
     'attendance-details': 'Attendance Details (monthly punch report)',
@@ -5610,7 +5612,7 @@ DTR.parser = (function () {
   /** One month of a read() result, in the shape the app saves and converts. */
   function forMonth(parsed, monthKey) {
     const month = parsed.months.find((m) => m.key === monthKey) || parsed.months[0];
-    const isReport = parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE
+    const isReport = parsed.format === FILE_FORMATS.SCHOOL_DTR_PDF || parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE
       || parsed.format === FILE_FORMATS.ATTENDANCE_DETAILS || parsed.format === FILE_FORMATS.ATTENDANCE_GRID || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
       || parsed.format === FILE_FORMATS.MONTHLY_STATEMENT || parsed.format === FILE_FORMATS.EMPLOYEE_TABLE || parsed.format === FILE_FORMATS.STAFF_TIMETABLE || parsed.format === FILE_FORMATS.TIMESHEET || parsed.format === FILE_FORMATS.UID_DAILY || parsed.format === FILE_FORMATS.DAILY_SUMMARY || parsed.format === FILE_FORMATS.DAILY_PAIRS || parsed.format === FILE_FORMATS.ATTENDANCE_RECORDS || parsed.format === FILE_FORMATS.CARD_REPORT || parsed.format === FILE_FORMATS.RECORD_REPORT;
 
@@ -5635,6 +5637,7 @@ DTR.parser = (function () {
       .map((e) => {
         const copy = { id: e.id, rawName: e.rawName, days: filterDays(e.days, month.key) };
         if (e.nameAsWritten === true) copy.nameAsWritten = true;
+        if (e.sourceSlots) copy.sourceSlots = filterDays(e.sourceSlots, month.key);
         if (e.kinds) copy.kinds = filterDays(e.kinds, month.key);
         if (e.notes) copy.notes = filterDays(e.notes, month.key);
         return copy;
@@ -5660,7 +5663,20 @@ DTR.parser = (function () {
     return forMonth(parsed, biggest.key);
   }
 
-  return { read, forMonth, parse, textToRows, clockStyle, normalizeTime: R.cells.time, normalizeDate: R.cells.date, SourceFormatError };
+  /** The desktop process reads the PDF locally and returns a validated report. */
+  function fromSchoolDtrPdf(report) {
+    const start = report.periodText.start;
+    const { year, month } = parseIsoDate(start);
+    return {
+      ...report,
+      format: FILE_FORMATS.SCHOOL_DTR_PDF,
+      warnings: [],
+      months: [{ year, month, key: start.slice(0, 7) }],
+      sourceTimeFormat: TIME_FORMATS.TWELVE_HOUR
+    };
+  }
+
+  return { read, fromSchoolDtrPdf, forMonth, parse, textToRows, clockStyle, normalizeTime: R.cells.time, normalizeDate: R.cells.date, SourceFormatError };
 })();
 
 </script>
@@ -5980,8 +5996,12 @@ DTR.monthmerge = (function () {
       kinds: Object.assign({}, oldE.kinds || {}),
       notes: Object.assign({}, oldE.notes || {})
     };
+    if (oldE.sourceSlots) out.sourceSlots = { ...oldE.sourceSlots };
     Object.keys(newE.days).forEach((iso) => {
       const merged = mergeDay(out.days[iso] || [], out.kinds[iso], newE.days[iso], (newE.kinds || {})[iso]);
+      // Keep report columns when a new log only repeats the known clocks.
+      if (out.sourceSlots?.[iso] && merged.times.length === out.days[iso].length) return;
+      if (out.sourceSlots) delete out.sourceSlots[iso];
       out.days[iso] = merged.times;
       out.kinds[iso] = merged.kinds;
     });
@@ -6018,7 +6038,8 @@ DTR.monthmerge = (function () {
       ...(oldE.manual || newE.manual ? { manual: true } : {}),
       days: replaceDays(oldE.days, newE.days, period),
       kinds: replaceDays(oldE.kinds, newE.kinds, period),
-      notes: replaceDays(oldE.notes, newE.notes, period)
+      notes: replaceDays(oldE.notes, newE.notes, period),
+      ...((oldE.sourceSlots || newE.sourceSlots) ? { sourceSlots: replaceDays(oldE.sourceSlots, newE.sourceSlots, period) } : {})
     };
   }
 
@@ -6775,8 +6796,8 @@ DTR.converter = (function () {
   }
 
   /** Missing boxes are visible in both editions, independently of undertime calculation. */
-  function missingSlots(row, placement, edit) {
-    if (![TAP_PLACEMENTS.FOUR_IN_ORDER,TAP_PLACEMENTS.FOUR_RECORDED].includes(placement) || row.showLabel || edit.covered[row.day]) return [];
+  function missingSlots(row, placement, edit, fixedColumns) {
+    if (!(fixedColumns || [TAP_PLACEMENTS.FOUR_IN_ORDER,TAP_PLACEMENTS.FOUR_RECORDED].includes(placement)) || row.showLabel || edit.covered[row.day]) return [];
     if (!row.taps.length && !TIME_SLOTS.some(slot => row.values[slot])) return [];
     return TIME_SLOTS.filter(slot => !(row.amLabel && slot.startsWith('am')) &&
       !(row.pmLabel && slot.startsWith('pm')) && !row.values[slot]);
@@ -6887,14 +6908,19 @@ DTR.converter = (function () {
     row.tapKinds = (employee.kinds && employee.kinds[row.iso]) || [];
     row.notes = (employee.notes && employee.notes[row.iso]) || [];
 
-    const { placed, slots, extra } = placeTaps(row.taps, row.tapKinds, placement);
+    // The PDF's labeled columns already identify each clock and each blank.
+    const fixedColumns = !row.placementOverride && employee.sourceSlots?.[row.iso];
+    const { placed, slots, extra } = fixedColumns
+      ? { placed: Object.fromEntries(TIME_SLOTS.map(slot => [slot, row.taps[fixedColumns.indexOf(slot)] || ''])),
+          slots: fixedColumns, extra: [] }
+      : placeTaps(row.taps, row.tapKinds, placement);
     row.tapSlots = slots;
     row.extraTaps = extra;
-    const events = placement === TAP_PLACEMENTS.FOUR_RECORDED ? row.taps.map((_,i)=>i) : eventIndexes(row.taps, row.tapKinds);
+    const events = fixedColumns || placement === TAP_PLACEMENTS.FOUR_RECORDED ? row.taps.map((_,i)=>i) : eventIndexes(row.taps, row.tapKinds);
     row.duplicateTapIndexes = row.taps.map((_, i) => i).filter(i => !events.includes(i));
     row.placementWarnings = placementWarnings(row.taps, row.tapKinds, slots, placement);
     // A hidden/extra third tap must never be mistaken for a two-tap day.
-    if (row.taps.length === 2) fillLunch(placed, timeRules && timeRules.lunch, row.weekday).forEach((slot) => { row.filled[slot] = true; });
+    if (!fixedColumns && row.taps.length === 2) fillLunch(placed, timeRules && timeRules.lunch, row.weekday).forEach((slot) => { row.filled[slot] = true; });
     row.clockValues = Object.assign({}, placed); // unformatted display source; never written back as attendance
     TIME_SLOTS.forEach((slot) => { row.machine[slot] = formatTime(placed[slot], timeFormat); });
     TIME_SLOTS.forEach((slot) => applyEdit(row, slot, edit));
@@ -6908,7 +6934,7 @@ DTR.converter = (function () {
     }
     row.showLabel = Boolean(row.label) && TIME_SLOTS.every((slot) => !row.values[slot]);
     applyDayMarks(row, edit, ctx.dayMarks);
-    row.missingSlots = missingSlots(row, placement, edit);
+    row.missingSlots = missingSlots(row, placement, edit, Boolean(fixedColumns));
 
     // Under Time: blank (Standard), or computed from the four times (Pro) — edits still win.
     if (timeRules) {
@@ -13058,6 +13084,9 @@ DTR.ui.upload = (function () {
   const { MONTH_NAMES, ACCEPTED_FILES, TAP_PLACEMENTS, IN_OUT_SUGGEST_SHARE } = DTR.config;
   const state = DTR.state;
   const dialogs = DTR.ui.dialogs;
+  const isPdf = name => /\.pdf$/i.test(name || '');
+  const supportsPdf = () => location.protocol === 'http:' && location.port === '8631' &&
+    ['127.0.0.1', 'localhost'].includes(location.hostname);
 
   const ACCEPTED = new RegExp(`(${ACCEPTED_FILES.map((x) => x.replace('.', '\\.')).join('|')})$`, 'i');
 
@@ -13264,6 +13293,20 @@ DTR.ui.upload = (function () {
 
   /** Date and worksheet questions may both be needed. Cancel imports nothing. */
   async function readFile(buffer, fileName, options) {
+    if (isPdf(fileName)) {
+      if (!supportsPdf()) {
+        throw new Error('Open the Windows desktop app to import a School Daily Time Record PDF.');
+      }
+      const response = await fetch('/attendance/school-dtr-pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf', 'X-DTR-PDF-Import': '1' },
+        body: buffer
+      });
+      if (response.status === 404) throw new Error('Update the desktop app to import this PDF.');
+      const { ok, message, report } = await response.json();
+      if (!ok) throw new Error(message);
+      return DTR.parser.fromSchoolDtrPdf(report);
+    }
     const chosen = Object.assign({}, options);
     for (;;) {
       try { return DTR.parser.read(buffer, fileName, chosen); }
@@ -13314,14 +13357,14 @@ DTR.ui.upload = (function () {
 
     if (opts.followUps) {
       if (data.warnings.length) await showWarnings(data.warnings);
-      await suggestTapRule();
+      if (data.format !== DTR.config.FILE_FORMATS.SCHOOL_DTR_PDF) await suggestTapRule();
       await offerNames();
     }
     return data;
   }
 
   async function importFile(file) {
-    if (!ACCEPTED.test(file.name)) {
+    if (!ACCEPTED.test(file.name) && !isPdf(file.name)) {
       dialogs.toast(`Please choose the file from the biometric machine (${ACCEPTED_FILES.join(', ')}).`, 'error');
       return;
     }
@@ -13333,13 +13376,15 @@ DTR.ui.upload = (function () {
   }
 
   function init() {
-    document.getElementById('file-input').addEventListener('change', (e) => {
+    const input = document.getElementById('file-input');
+    if (supportsPdf()) input.accept += ',.pdf';
+    input.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (file) importFile(file);
     });
   }
 
-  return { init, attachDropzone, openPicker, importFile, importArrayBuffer };
+  return { init, attachDropzone, openPicker, importFile, importArrayBuffer, supportsPdf };
 })();
 
 </script>

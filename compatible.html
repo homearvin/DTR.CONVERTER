@@ -159,6 +159,7 @@
         <span class="type t-xls"><i>XLS</i>Excel 97–2003</span>
         <span class="type t-xlsx"><i>XLSX</i>Excel</span>
         <span class="type t-xlsm"><i>XLSM</i>Excel macros</span>
+        <span class="type"><i>PDF</i>School DTR, Windows app</span>
         <span class="type t-csv"><i>CSV</i>Comma separated</span>
         <span class="type t-txt"><i>TXT</i>Text log</span>
         <span class="type t-dat"><i>DAT</i>Device log</span>
@@ -315,6 +316,12 @@ const FORMATS = [
     reads: ['Groups timestamps by employee ID. The monthly roster includes employees who recorded no taps.', 'Exception summaries are excluded.']
   },
   {
+    name: 'School Daily Time Record PDF', brand: null, types: ['pdf'],
+    lookFor: 'A PDF with selectable text, the Daily Time Record title, one employee per page, and labeled A.M. and P.M. IN and OUT columns.',
+    sample: [[['Date', 'hd'], ['A.M. IN', 'hd'], ['A.M. OUT', 'hd'], ['P.M. IN', 'hd'], ['P.M. OUT', 'hd']], ['3', '', '', '', ['05:00 PM', 'tm']]],
+    reads: ['Available in the Windows desktop app. Imports names, IDs and times into the same columns, including blank boxes.', 'For scanned reports or other PDF layouts, use the original attendance export.']
+  },
+  {
     name: 'List of Logs (daily grid)', brand: null, types: ['xls', 'xlsx'],
     lookFor: 'A Duration range above No., Name, Department and numbered days. A row of weekdays can appear under the day numbers.',
     sample: [[['No.', 'hd'], ['Name', 'hd'], ['Department', 'hd'], ['1', 'hd']], ['0007', 'Sample Employee', 'Office', ['07:35 16:50', 'tm']]],
@@ -440,7 +447,7 @@ const FORMATS = [
   }
 ];
 
-const TYPE_LABELS = { xls: 'XLS', xlsx: 'XLSX', xlsm: 'XLSM', csv: 'CSV', txt: 'TXT', dat: 'DAT' };
+const TYPE_LABELS = { xls: 'XLS', xlsx: 'XLSX', xlsm: 'XLSM', csv: 'CSV', txt: 'TXT', dat: 'DAT', pdf: 'PDF' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const typeChip = (t) => `<span class="type t-${t}"><i>${TYPE_LABELS[t]}</i></span>`;
 const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
