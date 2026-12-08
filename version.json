@@ -1,19 +1,20 @@
 {
-  "latest": "1.46.3",
+  "latest": "1.47.0",
   "released": "2026-12-08",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "School Daily Time Record PDFs with selectable text now import in the Windows app. Employee names, IDs, and the four recorded time columns are preserved, including missing times."
+    "Free starts with three attendance months. After using them, one new month becomes available every 60 days. Reuploads for a month already used are unlimited.",
+    "Windows clients can enable automatic updates in Settings > Backup & updates. Updates download while the app is open and install after all app windows close."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.3/School-Office-Tools-1.46.3-portable.zip",
-    "sha256": "50440e4e1056a1390674c7a34790a97df01cec432c60c2938b320c31f1d32d61",
-    "size": 14495104,
-    "signature": "YOgLB0t6ZBebiG7z6O2GiDvtsPuGn2pPXTcRBDtLD2KhsWuiSFl4LapCXqz+GCQc/OIH02yU7xeqi32VE/h/Cw=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.0/School-Office-Tools-1.47.0-portable.zip",
+    "sha256": "58cd17311f14ff898cc16e728649e2f75ad65e846f6cb0a13e8e0a99e2ef543f",
+    "size": 14500679,
+    "signature": "IqHLo4ehrZ+GWnUrHDGUFQRfQtH9APcMeTjulsjrRnlbDpT9C56S7NtsmUGnd0D3lfGwZJ5XKGWEeneh7caPDg=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.46.3/School-Office-Tools-1.46.3-setup.exe",
-    "sha256": "221230570d4c87ea5e9b1767592e92f2922c6b27985b7684d25b3a664982f847",
-    "size": 16417443
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.0/School-Office-Tools-1.47.0-setup.exe",
+    "sha256": "07d3437a3b0c5e94b9d18f568fb3051d1b30dc308adbc57eb48e30b44cb2911f",
+    "size": 16423237
   }
 }

@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.46.3',
+    APP_VERSION: '1.47.0',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2583,6 +2583,8 @@ DTR.config = Object.freeze({
    * give it back. The count starts again on the 1st (plan.takeFix).
    */
   FREE_FIXES_PER_MONTH: 30,
+  FREE_INITIAL_MONTHS: 3,
+  FREE_MONTH_REFILL_DAYS: 60,
   /* Settings Free cannot change: Free always prints with these defaults (plan.limitSettings). */
   FREE_FIXED_SETTINGS: Object.freeze(['timeFormat', 'paperSize', 'printSize', 'printScale']),
 
@@ -6099,6 +6101,7 @@ DTR.store = (function () {
     DIRECTORY: 'directory',
     MONTHS: 'months',
     FREE_FIXES: 'freeFixes',
+    FREE_MONTHS: 'freeAttendanceMonths',
     monthData: (key) => `month.${key}`,
     monthWork: (key) => `work.${key}`
   });
@@ -6209,6 +6212,9 @@ DTR.store = (function () {
   /** { month: 'YYYY-MM', used: ['<monthKey>|<employeeId>|<day>.<slot or remark>'] }. Not in backups; deleting a month keeps it. */
   const getFreeFixes = () => read(KEYS.FREE_FIXES, null);
   const saveFreeFixes = (record) => write(KEYS.FREE_FIXES, record);
+  // Keeps allowances separate from saved DTRs and attendance backups.
+  const getFreeMonths = () => read(KEYS.FREE_MONTHS, null);
+  const saveFreeMonths = record => write(KEYS.FREE_MONTHS, record);
 
   /* ---------- backup / restore ---------- */
 
@@ -6248,7 +6254,7 @@ DTR.store = (function () {
   return {
     getSettings, saveSettings, getDirectory, saveDirectory,
     monthKey, listMonths, saveMonth, saveManualMonth, getMonth, deleteMonth, getWork, saveWork,
-    getFreeFixes, saveFreeFixes, backup, restore, lastError: () => lastError
+    getFreeFixes, saveFreeFixes, getFreeMonths, saveFreeMonths, backup, restore, lastError: () => lastError
   };
 })();
 
@@ -6564,7 +6570,7 @@ DTR.signers = (function () {
 window.DTR = window.DTR || {};
 
 DTR.plan = (function () {
-  const { STANDARD_FEATURES, FREE_FIXED_SETTINGS, DEFAULT_SETTINGS, TIME_FORMATS, FREE_FIXES_PER_MONTH } = DTR.config;
+  const { STANDARD_FEATURES, FREE_FIXED_SETTINGS, DEFAULT_SETTINGS, TIME_FORMATS, FREE_FIXES_PER_MONTH, FREE_INITIAL_MONTHS, FREE_MONTH_REFILL_DAYS } = DTR.config;
   const LOCKED = new Set(Object.values(STANDARD_FEATURES));
 
   /* licenseGate loads last (and the tests stub it), so ask it each time. */
@@ -6626,7 +6632,55 @@ DTR.plan = (function () {
   /** The 1st of next month — when the free fixes start again. */
   const fixesReset = (now = new Date()) => new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
-  return { isFree, allows, limitSettings, latestMonthKey, canOpenMonth, fixesLeft, takeFix, fixesReset };
+  class FreeMonthsUsed extends Error {
+    constructor(nextAt) {
+      super('Your next free attendance month is available on ' +
+        new Date(nextAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) + '.');
+    }
+  }
+
+  const attendanceMonth = period => period.start.slice(0, 7);
+  const savedMonthIds = () => DTR.store.listMonths().map(info => attendanceMonth(info.period));
+
+  function readMonthAllowance() {
+    return DTR.store.getFreeMonths() || { used: [], existing: savedMonthIds(), nextAt: null };
+  }
+
+  const initialSlots = record => Math.max(0, FREE_INITIAL_MONTHS - record.used.length);
+
+  function freeMonthsInfo(now = new Date()) {
+    const record = readMonthAllowance();
+    const initial = initialSlots(record);
+    const remaining = initial || (Number(now) >= record.nextAt ? 1 : 0);
+    return { initial, remaining, nextAt: remaining ? null : record.nextAt };
+  }
+
+  /** Reuploads keep their allowance, even if a saved copy of that month was deleted. */
+  function withMonthImport(period, save, now = new Date()) {
+    if (!isFree() || DTR.config.DEMO_MODE) return save();
+    const id = attendanceMonth(period);
+    const previous = readMonthAllowance();
+    if (previous.used.includes(id) || previous.existing.includes(id) || savedMonthIds().includes(id)) return save();
+    const initial = initialSlots(previous);
+    if (!initial && Number(now) < previous.nextAt) throw new FreeMonthsUsed(previous.nextAt);
+    const refill = new Date(now);
+    refill.setDate(refill.getDate() + FREE_MONTH_REFILL_DAYS);
+    const next = {
+      ...previous,
+      used: previous.used.concat(id),
+      nextAt: initial <= 1 ? refill.getTime() : null
+    };
+    if (!DTR.store.saveFreeMonths(next)) throw new Error('The free month allowance could not be saved on this computer.');
+    try {
+      return save();
+    } catch (error) {
+      DTR.store.saveFreeMonths(previous);
+      throw error;
+    }
+  }
+
+  return { isFree, allows, limitSettings, latestMonthKey, canOpenMonth, fixesLeft, takeFix, fixesReset,
+    freeMonthsInfo, withMonthImport, FreeMonthsUsed };
 })();
 
 </script>
@@ -11748,6 +11802,10 @@ DTR.state = (function () {
    * file are un-checked, since their DTR changed.
    */
   function importMonth(data, fileName) {
+    return DTR.plan.withMonthImport(data.period, () => saveImportedMonth(data, fileName));
+  }
+
+  function saveImportedMonth(data, fileName) {
     const parts = savedPartsOf(data.period);
     // Oldest saved part first, the new file last, so newer files win on the days they cover.
     const merged = parts.map((p) => store.getMonth(p.key)).filter(Boolean).concat([data])
@@ -12622,6 +12680,7 @@ DTR.ui.getPro = (function () {
      The first row is what Free has too; the rest is what Free locks (config STANDARD_FEATURES). */
   const PLAN_FEATURES = Object.freeze([
     ['Every employee, fix times, print Form 48', [true, true, true]],
+    ['Unlimited attendance months', [true, true, true]],
     [`Unlimited fixes (Free: ${FREE_FIXES_PER_MONTH} a month)`, [true, true, true]],
     ['Print all employees in one go', [true, true, true]],
     ['Save as PDF, Excel or pictures', [true, true, true]],
@@ -13345,7 +13404,11 @@ DTR.ui.upload = (function () {
     if (!monthKey) return null;
     const demo = DTR.demo.limit(DTR.parser.forMonth(parsed, monthKey));   // online demo: first few employees only
     const data = demo.data;
-    const { newNames, addedToExisting, period } = state.importMonth(data, fileName);
+    // Serialize quota and saved-month writes across windows on the desktop origin.
+    const save = () => state.importMonth(data, fileName);
+    const { newNames, addedToExisting, period } = navigator.locks
+      ? await navigator.locks.request('dtr-attendance-import', save)
+      : save();
 
     const saved = state.get().data;
     const parts = [addedToExisting
@@ -13371,7 +13434,11 @@ DTR.ui.upload = (function () {
     try {
       await importArrayBuffer(await readFileAsArrayBuffer(file), file.name);
     } catch (err) {
-      dialogs.toast(err.message || 'The file could not be read.', 'error');
+      if (err instanceof DTR.plan.FreeMonthsUsed) {
+        DTR.ui.getPro.plans(esc(err.message) + ' You can still reupload months you have used. Standard and Pro open new attendance months without a limit.');
+      } else {
+        dialogs.toast(err.message || 'The file could not be read.', 'error');
+      }
     }
   }
 
@@ -17406,6 +17473,7 @@ DTR.ui.update = (function () {
   const { escapeHtml: esc } = DTR.util;
   const POLL_MS = 800;
   const RELOAD_TRY_MS = 1500;
+  const AUTO_STATUS_MS = 5000;
 
   let status = null;        // last answer from the exe, or null
   let restarting = false;
@@ -17429,6 +17497,13 @@ DTR.ui.update = (function () {
     checked = true;
     checkNow();
     window.addEventListener('online', () => checkNow());
+    setInterval(() => {
+      if (status?.automatic && !restarting && !checking) {
+        get('/update/status').then(next => {
+          if (JSON.stringify(next) !== JSON.stringify(status)) set(next);
+        }).catch(() => {});
+      }
+    }, AUTO_STATUS_MS);
   }
 
   function checkNow() {
@@ -17448,6 +17523,20 @@ DTR.ui.update = (function () {
     }).finally(() => { checking = null; refreshSettings(); });
     refreshSettings();
     return checking;
+  }
+
+  async function saveAutomatic(enabled) {
+    try {
+      const response = await fetch('/update/automatic?enabled=' + Number(enabled), {
+        method: 'POST', headers: { 'X-DTR-Update': '1' }
+      });
+      const answer = await response.json();
+      if (!answer.ok) throw new Error();
+      set(answer.status);
+    } catch (_) {
+      refreshSettings();
+      DTR.ui.dialogs.toast('The automatic update setting could not be saved.', 'error');
+    }
   }
 
   function refreshSettings() {
@@ -17478,12 +17567,19 @@ DTR.ui.update = (function () {
       + '<div><dt>Installed version</dt><dd>' + esc(DTR.config.SUITE_NAME) + ' v' + esc(DTR.config.APP_VERSION) + '</dd></div>'
       + '<div><dt>Update status</dt><dd role="status">' + esc(message) + '</dd></div>'
       + (checkedAt ? '<div><dt>Last checked</dt><dd>' + esc(checkedAt) + '</dd></div>' : '')
-      + '</dl></div>'
+      + '</dl>'
+      + (s?.automatic_supported
+        ? '<p><label><input type="checkbox" data-auto-update' + (s.automatic ? ' checked' : '') + '> Update automatically</label></p>'
+          + '<p class="panel-note">Downloads updates when connected. Installs after you close all app windows.</p>'
+        : DTR.config.OWNER_BUILD ? '<p class="panel-note">The owner copy uses its own update package.</p>' : '')
+      + '</div>'
       + '</section>' + bannerHtml(root.id === 'quick-update-panel' ? 'quick-update-banner' : 'settings-update-banner');
     root.querySelector('[data-check-now]').onclick = () => {
       if (DTR.ui.shell.showUpdate) DTR.ui.shell.showUpdate();
       checkNow();
     };
+    const automatic = root.querySelector('[data-auto-update]');
+    if (automatic) automatic.onchange = () => saveAutomatic(automatic.checked);
     wire(root);
   }
 
@@ -17543,7 +17639,8 @@ DTR.ui.update = (function () {
     if (s.step === 'downloading') {
       action = `<div class="update-progress"><i style="width:${s.progress}%"></i></div><span class="muted">Downloading… ${s.progress}%</span>`;
     } else if (s.step === 'ready') {
-      action = '<button class="btn btn-primary" data-update="restart">Restart DTR Converter</button>';
+      action = (s.automatic ? '<span class="muted">Ready to install when you close the app.</span> ' : '') +
+        '<button class="btn btn-primary" data-update="restart">Restart DTR Converter</button>';
     } else if (s.can_install) {
       action = `${s.step === 'failed' ? `<span class="update-error">${esc(s.message)}</span>` : ''}
                 <button class="btn btn-primary" data-update="download">${s.step === 'failed' ? 'Try again' : 'Update now'}</button>`;
@@ -17687,6 +17784,12 @@ DTR.ui.home = (function () {
   function uploadHtml() {
     const recent = DTR.ui.nav.recentMonthKey();
     const month = recent && DTR.store.getMonth(recent);
+    const allowance = DTR.plan.isFree() ? DTR.plan.freeMonthsInfo() : null;
+    const quotaText = !allowance ? '' : allowance.remaining
+      ? allowance.remaining + ' new attendance ' + (allowance.remaining === 1 ? 'month' : 'months') + ' available on Free. Reuploads for the same month are unlimited.'
+      : 'Your next free attendance month is available on ' +
+        new Date(allowance.nextAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) +
+        '. You can still reupload months you have used.';
     return `<section class="blue-upload">
       <h1>Upload Biometric File</h1>
       <p class="blue-subtitle">Import your attendance file to generate a DTR.<br>Review and edit the form, then save or print.</p>
@@ -17696,6 +17799,7 @@ DTR.ui.home = (function () {
         <span class="blue-or">or</span><span class="btn btn-secondary blue-browse">${icon('folder')} Browse File</span>
         <small>Supported files: ${ACCEPTED_FILES.map(x => x.slice(1).toUpperCase()).join(', ')}</small>
       </div>
+      ${quotaText ? '<p class="panel-note">' + esc(quotaText) + '</p>' : ''}
       <div class="blue-formats" aria-hidden="true">${['CSV','XLS','XLSX','TXT','DAT'].map(x => `<span class="blue-format"><i class="file-${x.toLowerCase()}">${x}</i>${x}</span>`).join('')}</div>
       ${DTR.demo.sampleButtonHtml()}
       <div class="blue-manual-start"><button class="btn btn-secondary" id="create-blank-dtr"><svg aria-hidden="true"><use href="#i-plus"/></svg>Create a blank DTR ${DTR.ui.getPro.proOnlyChip()}</button></div>
@@ -19374,11 +19478,13 @@ DTR.licenseGate = (function () {
   const PING_MS = 20000;
   if (location.protocol !== 'http:' || location.port !== '8631') return;
 
-  const ping = () => fetch('/alive', { method: 'POST', keepalive: true }).catch(() => {});
+  const windowId = crypto.randomUUID();
+  const ping = () => fetch('/alive?window=' + windowId, { method: 'POST', keepalive: true }).catch(() => {});
+  window.addEventListener('pageshow', ping);
   ping();
   setInterval(ping, PING_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
-  window.addEventListener('pagehide', () => { navigator.sendBeacon('/bye'); });
+  window.addEventListener('pagehide', () => { navigator.sendBeacon('/bye?window=' + windowId); });
 })();
 
 </script>
