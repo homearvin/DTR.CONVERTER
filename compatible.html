@@ -160,6 +160,7 @@
         <span class="type t-xlsx"><i>XLSX</i>Excel</span>
         <span class="type t-xlsm"><i>XLSM</i>Excel macros</span>
         <span class="type"><i>PDF</i>School DTR, Windows app</span>
+        <span class="type"><i>XML</i>Excel attendance export</span>
         <span class="type t-csv"><i>CSV</i>Comma separated</span>
         <span class="type t-txt"><i>TXT</i>Text log</span>
         <span class="type t-dat"><i>DAT</i>Device log</span>
@@ -322,6 +323,12 @@ const FORMATS = [
     reads: ['Available in the Windows desktop app. Imports names, IDs and times into the same columns, including blank boxes.', 'For scanned reports or other PDF layouts, use the original attendance export.']
   },
   {
+    name: 'Attendance Records (Excel XML event log)', brand: null, types: ['xml', 'xls', 'xlsx'],
+    lookFor: 'Attendance Records with Start Date and End Date, followed by SN, User ID., Name, Record Time, Verify and Attendance Events.',
+    sample: [[['SN', 'hd'], ['User ID.', 'hd'], ['Name', 'hd'], ['Record Time', 'hd'], ['Attendance Events', 'hd']], ['1', '0007', 'Sample Employee', ['2026-11-03 07:35:00', 'tm'], 'Check In']],
+    reads: ['Uses User ID. to identify each employee and keeps the recorded times.', 'Rows with missing IDs or times require review before the readable records can be imported.']
+  },
+  {
     name: 'List of Logs (daily grid)', brand: null, types: ['xls', 'xlsx'],
     lookFor: 'A Duration range above No., Name, Department and numbered days. A row of weekdays can appear under the day numbers.',
     sample: [[['No.', 'hd'], ['Name', 'hd'], ['Department', 'hd'], ['1', 'hd']], ['0007', 'Sample Employee', 'Office', ['07:35 16:50', 'tm']]],
@@ -447,7 +454,7 @@ const FORMATS = [
   }
 ];
 
-const TYPE_LABELS = { xls: 'XLS', xlsx: 'XLSX', xlsm: 'XLSM', csv: 'CSV', txt: 'TXT', dat: 'DAT', pdf: 'PDF' };
+const TYPE_LABELS = { xls: 'XLS', xlsx: 'XLSX', xlsm: 'XLSM', csv: 'CSV', txt: 'TXT', dat: 'DAT', pdf: 'PDF', xml: 'XML' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const typeChip = (t) => `<span class="type t-${t}"><i>${TYPE_LABELS[t]}</i></span>`;
 const letters = (n) => Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));

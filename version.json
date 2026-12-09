@@ -1,20 +1,19 @@
 {
-  "latest": "1.47.0",
-  "released": "2026-12-08",
+  "latest": "1.47.1",
+  "released": "2026-12-09",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Free starts with three attendance months. After using them, one new month becomes available every 60 days. Reuploads for a month already used are unlimited.",
-    "Windows clients can enable automatic updates in Settings > Backup & updates. Updates download while the app is open and install after all app windows close."
+    "Attendance Records Excel XML files now import from their original .xml files. The app asks for review before skipping records with missing employee IDs or unreadable timestamps."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.0/School-Office-Tools-1.47.0-portable.zip",
-    "sha256": "58cd17311f14ff898cc16e728649e2f75ad65e846f6cb0a13e8e0a99e2ef543f",
-    "size": 14500679,
-    "signature": "IqHLo4ehrZ+GWnUrHDGUFQRfQtH9APcMeTjulsjrRnlbDpT9C56S7NtsmUGnd0D3lfGwZJ5XKGWEeneh7caPDg=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.1/School-Office-Tools-1.47.1-portable.zip",
+    "sha256": "248361cc0a8c8588c16975e1129dd93c2143bfe97db91ddcc3adc1f76adec888",
+    "size": 14500299,
+    "signature": "8B6PAXDtlVAYnEDz8O0fMA8PO+fMzS3v7RwA3k4ts5WtbAe2W856xYbGlBxQVZWTDeoY2PjGc2MG0ddBWJYXAQ=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.0/School-Office-Tools-1.47.0-setup.exe",
-    "sha256": "07d3437a3b0c5e94b9d18f568fb3051d1b30dc308adbc57eb48e30b44cb2911f",
-    "size": 16423237
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.1/School-Office-Tools-1.47.1-setup.exe",
+    "sha256": "39ca0ce944ec8e1978250ee31845aace8f52c56455c86c4b358262727751f516",
+    "size": 16423326
   }
 }

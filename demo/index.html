@@ -2478,7 +2478,7 @@ body.sot-open #modal-root, body.sot-open #toast-root { position: relative; z-ind
   <div id="modal-root"></div>
   <div id="toast-root"></div>
   </div><!-- demo-stage -->
-  <input type="file" id="file-input" accept=".xls,.xlsx,.xlsm,.csv,.txt,.dat" hidden>
+  <input type="file" id="file-input" accept=".xls,.xlsx,.xlsm,.xml,.csv,.txt,.dat" hidden>
 
   <!-- order matters: each file only uses the ones above it -->
   <script>
@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.47.0',
+    APP_VERSION: '1.47.1',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2909,11 +2909,13 @@ DTR.config = Object.freeze({
     PUNCH_REPORT: 'punch-report',
     MONTHLY_STATEMENT: 'monthly-statement',
     EMPLOYEE_TABLE: 'employee-table',
+    ATTENDANCE_EVENTS: 'attendance-events',
     ATTENDANCE_RECORDS: 'attendance-records',
     STAFF_TIMETABLE: 'staff-timetable', TIMESHEET: 'timesheet', ABNORMAL_REPORT: 'abnormal-report', UID_DAILY: 'uid-daily', DAILY_SUMMARY: 'daily-summary', DAILY_PAIRS: 'daily-pairs',
     CARD_REPORT: 'card-report', RECORD_REPORT: 'record-report', PUNCH_LOG: 'punch-log'
   }),
   FILE_FORMAT_LABELS: Object.freeze({
+    'attendance-events': 'Attendance Records (event log)',
     'school-dtr-pdf': 'School Daily Time Record PDF',
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
@@ -2934,7 +2936,7 @@ DTR.config = Object.freeze({
     'punch-log': 'Attendance log (one row per tap)'
   }),
   /* File types accepted for upload. */
-  ACCEPTED_FILES: Object.freeze(['.xls', '.xlsx', '.xlsm', '.csv', '.txt', '.dat']),
+  ACCEPTED_FILES: Object.freeze(['.xls', '.xlsx', '.xlsm', '.xml', '.csv', '.txt', '.dat']),
 
   /* Rows on the form are always 1..31. */
   FORM_DAYS: 31,
@@ -4294,6 +4296,102 @@ DTR.readers = DTR.readers || {};
 
 </script>
   <script>
+/* Excel XML exports with one event per row and a Start Date / End Date caption. */
+window.DTR = window.DTR || {};
+DTR.readers = DTR.readers || {};
+
+DTR.readers.attendanceEvents = (function () {
+  const { FILE_FORMATS, TAP_KINDS } = DTR.config;
+  const { cells } = DTR.readers;
+  const { daysInMonth, parseIsoDate } = DTR.util;
+  const NEEDS_REVIEW = 'ATTENDANCE_EVENTS_NEED_REVIEW';
+  const fields = ['sn', 'user id.', 'name', 'record time', 'verify', 'attendance events'];
+  const text = value => String(value ?? '').trim();
+  const label = value => text(value).toLowerCase();
+  const isHeading = row => fields.every((field, index) => label(row[index]) === field);
+
+  function matches(sheet) {
+    return sheet.rows.slice(0, 8).some(row => label(row[0]) === 'attendance records') &&
+      sheet.rows.slice(0, 8).some(isHeading);
+  }
+
+  function validDate(value) {
+    const parsed = cells.date(value);
+    const parts = parsed && parseIsoDate(parsed);
+    return parts && parts.month >= 1 && parts.month <= 12 && parts.day >= 1 &&
+      parts.day <= daysInMonth(parts.year, parts.month) ? parsed : null;
+  }
+
+  function read(sheets, _fileName, options) {
+    const employees = new Map();
+    const issues = [];
+    let periodText;
+    for (const sheet of sheets.filter(matches)) {
+      const heading = sheet.rows.findIndex(isHeading);
+      const caption = sheet.rows.slice(0, heading).find(row => label(row[0]) === 'start date' && row.some(v => label(v) === 'end date'));
+      const endColumn = caption?.findIndex(v => label(v) === 'end date');
+      const start = caption && validDate(caption[1]);
+      const end = caption && validDate(caption[endColumn + 1]);
+      if (!start || !end || end < start) throw new Error('Attendance Records needs a valid Start Date and End Date.');
+      if (periodText && (periodText.start !== start || periodText.end !== end))
+        throw new Error('The Attendance Records sheets have different date ranges.');
+      periodText = { start, end };
+      for (let index = heading + 1; index < sheet.rows.length; index++) {
+        const row = sheet.rows[index];
+        if (!row.some(text) || isHeading(row)) continue;
+        const id = cells.employeeId(row[1]);
+        const rawName = text(row[2]).replace(/\s+/g, ' ');
+        const stamp = cells.dateTime(row[3]);
+        const seconds = /:\d\d:(\d\d)/.exec(text(row[3]));
+        let message = '';
+        if (!stamp || !validDate(stamp.date) || (seconds && Number(seconds[1]) > 59))
+          message = id ? 'Unrecognized timestamp' : 'Text note with no employee ID or timestamp';
+        else if (!id) message = 'Timestamp with no employee ID';
+        else if (stamp.date < start || stamp.date > end) message = 'Timestamp is outside the report dates';
+        if (message) {
+          issues.push({ row: index + 1, sheet: sheet.name, message });
+          continue;
+        }
+        let employee = employees.get(id);
+        if (!employee) {
+          employee = { id, rawName, nameAsWritten: true, days: {}, kinds: {} };
+          employees.set(id, employee);
+        }
+        if (rawName && employee.rawName && rawName !== employee.rawName) {
+          throw new Error('Attendance Records has different names for the same employee ID. Check the source file before importing.');
+        }
+        if (rawName) employee.rawName = rawName;
+        const event = label(row[5]);
+        const kind = ['check in', 'break in', 'ot-in'].includes(event) ? TAP_KINDS.IN
+          : ['check out', 'break out', 'ot-out'].includes(event) ? TAP_KINDS.OUT : null;
+        (employee.days[stamp.date] ||= []).push(stamp.time);
+        (employee.kinds[stamp.date] ||= []).push(kind);
+      }
+    }
+    if (!employees.size) throw new Error('Attendance Records has no readable punches with employee IDs.');
+    if (issues.length && !options?.skipUnreadableEvents) {
+      const error = new Error(`${issues.length} Attendance Records rows need review.`);
+      error.code = NEEDS_REVIEW;
+      error.issues = issues;
+      throw error;
+    }
+    for (const e of employees.values()) for (const [day, times] of Object.entries(e.days)) {
+      const ordered = times.map((time, index) => ({ time, kind: e.kinds[day][index] })).sort((a, b) => a.time.localeCompare(b.time));
+      e.days[day] = ordered.map(tap => tap.time);
+      e.kinds[day] = ordered.map(tap => tap.kind);
+    }
+    const warnings = issues.length ? [
+      `${issues.length} source rows were left out. Check the original file for missing employee IDs, unreadable times, or text notes.`
+    ] : [];
+    return { format: FILE_FORMATS.ATTENDANCE_EVENTS, periodText, employees: [...employees.values()], warnings };
+  }
+
+  return { id: FILE_FORMATS.ATTENDANCE_EVENTS, NEEDS_REVIEW, detect: sheets => sheets.some(matches), read };
+})();
+
+
+</script>
+  <script>
 /* Attendance Records exports: employee blocks with four timestamp/status pairs per row.
  * The device spells the title "Attandence Records". Summary counts are not taps.
  */
@@ -5462,7 +5560,7 @@ DTR.parser = (function () {
   const R = DTR.readers;
 
   /* Most specific first: the Timecard Report also contains dates and times. */
-  const READERS = [R.timecard, R.clockTable, R.attendanceDetails, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
+  const READERS = [R.timecard, R.clockTable, R.attendanceDetails, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceEvents, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
   const TEXT_FILE = /\.(csv|txt|dat)$/i;
 
   class SourceFormatError extends Error {}
@@ -5510,6 +5608,10 @@ DTR.parser = (function () {
     // The browser receives only the chosen file, so its links are not attendance data.
     // Inspect text only; never execute embedded scripts or follow workbook links.
     const header = decodeText(buffer.slice(0, 64 * 1024));
+    const spreadsheetXml = header.includes('urn:schemas-microsoft-com:office:spreadsheet');
+    if (/\.xml$/i.test(fileName || '') && !spreadsheetXml) {
+      throw new SourceFormatError('Choose an Excel XML attendance report (.xml). This XML file is not an Excel spreadsheet.');
+    }
     if (/<frameset\b/i.test(header)
       && /<(?:\w+:)?WorksheetSource\b[^>]*\bHRef\s*=/i.test(header)) {
       throw new SourceFormatError('This is an Excel web-page export that links to separate worksheet files. The attendance data is not inside this file. On the original computer, open it in Excel and choose Save As > Excel Workbook (.xlsx), then upload that workbook. Renaming the file is not enough.');
@@ -5519,7 +5621,7 @@ DTR.parser = (function () {
       // XML spreadsheets from these machines declare a legacy Chinese code page.
       // Decode it explicitly so names keep their original characters.
       const legacyXml = /^\s*<\?xml\b[^?]*\bencoding=["'](?:gb2312|gbk|gb18030)["']/i.test(header)
-        && header.includes('urn:schemas-microsoft-com:office:spreadsheet');
+        && spreadsheetXml;
       workbook = legacyXml
         ? XLSX.read(new TextDecoder('gb18030', { fatal: true }).decode(buffer), { type: 'string', cellDates: false })
         : XLSX.read(buffer, { type: 'array', cellDates: false });
@@ -13382,6 +13484,18 @@ DTR.ui.upload = (function () {
           const index = await askWorksheet(err.choices);
           if (index === null || index === undefined) return null;
           chosen.sheetIndex = index;
+        } else if (err.code === DTR.readers.attendanceEvents.NEEDS_REVIEW && !chosen.skipUnreadableEvents) {
+          const shown = err.issues.slice(0, 12);
+          const other = err.issues.length - shown.length;
+          const answer = await dialogDone({
+            title: `${err.issues.length} attendance rows need review`,
+            body: `<p class="modal-text">Import the readable punches and leave these rows out? Check the original file to recover any missing employee IDs or times.</p>
+              <ul class="warn-list">${shown.map(issue => `<li><b>${esc(issue.sheet)}, row ${issue.row}</b> · ${esc(issue.message)}</li>`).join('')}</ul>
+              ${other ? `<p class="panel-note">${other} more rows will also be left out.</p>` : ''}`,
+            footer: '<button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" data-answer="skip">Import readable records</button>'
+          });
+          if (answer !== 'skip') return null;
+          chosen.skipUnreadableEvents = true;
         } else if (err.code === DTR.readers.uidDaily.NEEDS_REVIEW && !chosen.skipUnreadableUID) {
           const answer = await dialogDone({
             title: `${err.issues.length} source records cannot be read`,
