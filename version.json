@@ -1,19 +1,20 @@
 {
-  "latest": "1.47.2",
+  "latest": "1.48.0",
   "released": "2026-12-09",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "List of Logs attendance spreadsheets with employee blocks now accept a Duration or Period date range. Recorded punches, repeated times, and blank days are preserved."
+    "Paid licenses now keep working for 30 days without internet (was 7), and the app re-checks your license by itself while it is open, including as soon as the internet comes back.",
+    "If your license still needs checking, the app now shows \"PRO - VERIFICATION NEEDED\" (or Standard) instead of FREE. Your license stays yours; the \"Check again\" button now really checks it."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.2/School-Office-Tools-1.47.2-portable.zip",
-    "sha256": "9165b123d997415178c493ca2967e1aa0a8541c960b1366d56cf14228ca6420b",
-    "size": 14499169,
-    "signature": "dq4jhjdbPFscL+Sb7vLApCYCrLtPcrFUXLBCpHYQtgAqhmOWv4qD81Uo+awX28mpeRzHWhw+3iv0Uc7PPRGZAQ=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.0/School-Office-Tools-1.48.0-portable.zip",
+    "sha256": "c207db9f7666d685694aad3b940889ec80900e25bffac84e3c446d41536e59c0",
+    "size": 13462918,
+    "signature": "fEO+GtnoBaWrO09D9bWzwgya6bmYCWFQmgRBU00XTeIxs7kTYZw/f2PBXqBZs6Snl17MyJq7zZeEGoaCsg3XAg=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.2/School-Office-Tools-1.47.2-setup.exe",
-    "sha256": "d06e6ac69eb13dcbe3c2ba4b5b34294631465236d0b4d4b71634626fd701cb3a",
-    "size": 16421230
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.0/School-Office-Tools-1.48.0-setup.exe",
+    "sha256": "96c31447a5d33b160207e09b7833077ccc71cee9002cc79a0a229c986bc72c64",
+    "size": 15397935
   }
 }

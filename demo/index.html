@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.47.2',
+    APP_VERSION: '1.48.0',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2770,6 +2770,7 @@ DTR.config = Object.freeze({
    * file always asks DTR Converter.exe.
    */
   EDITIONS: Object.freeze({ FREE: 'free', STANDARD: 'standard', PRO: 'pro' }),
+  EDITION_NAMES: Object.freeze({ free: 'Free', standard: 'Standard', pro: 'Pro' }),
   DEV_EDITION: 'pro',
 
   /* Storage keys (browser localStorage). Bump the prefix if the saved shape ever changes. */
@@ -12629,7 +12630,7 @@ DTR.ui = DTR.ui || {};
 
 DTR.ui.getPro = (function () {
   const { escapeHtml: esc, readFileAsText } = DTR.util;
-  const { PRICES, PAYMENT_METHODS, CONTACT, PRO_FEATURE_LABELS, PRO_ONLY_LABELS, PRO_ONLY_STANDARD_TIPS, ADD_ON_LABELS, ADD_ON_PRICES, STANDARD_FEATURE_LABELS, EDITIONS, PASS_DAYS, PASS_REMIND_DAYS, MONTH_NAMES, FREE_FIXES_PER_MONTH, SUITE_NAME } = DTR.config;
+  const { PRICES, PAYMENT_METHODS, CONTACT, PRO_FEATURE_LABELS, PRO_ONLY_LABELS, PRO_ONLY_STANDARD_TIPS, ADD_ON_LABELS, ADD_ON_PRICES, STANDARD_FEATURE_LABELS, EDITIONS, EDITION_NAMES, PASS_DAYS, PASS_REMIND_DAYS, MONTH_NAMES, FREE_FIXES_PER_MONTH, SUITE_NAME } = DTR.config;
   const dialogs = DTR.ui.dialogs;
 
   const isPro = () => DTR.licenseGate.isPro();
@@ -12906,16 +12907,49 @@ DTR.ui.getPro = (function () {
       <button class="btn btn-primary btn-sm" data-get-pro>${pass.expired ? 'Renew or get Pro for life' : 'Renew'}</button></div>`;
   }
 
-  /** Paid access was paused by the owner's key list or needs an online check. */
+  /*
+   * Paid access and its online check (desktop/access.py). Owner Dec-9: paid clients must never
+   * look like Free users just because the internet was down — the bought plan stays named, and
+   * "Check again" really asks the key list (licenseGate.checkNow).
+   */
+
+  /** "Pro" / "Standard": the plan this computer bought, also while it is paused. */
+  const paidPlanName = () => EDITION_NAMES[gate().pausedEdition() || gate().edition()] || EDITION_NAMES.pro;
+
+  /** The strip under the top bar: revoked, paused (check ran out) or overdue (still working). '' otherwise. */
   function accessBanner() {
     const status = gate().access();
-    if (!status || !['revoked', 'needs_internet'].includes(status.state)) return '';
-    const revoked = status.state === 'revoked';
-    const text = revoked
-      ? '<b>This paid license is no longer active.</b> Your employees and DTRs are safe. ${SUITE_NAME} is running the Free version.'
-      : '<b>Connect to the internet to check this paid license.</b> Your employees and DTRs are safe and remain available in the Free version.';
-    return `<div class="pass-banner is-ended"><span class="pro-chip">${revoked ? 'ACCESS' : 'OFFLINE'}</span><span>${text}</span>
-      <button class="btn btn-secondary btn-sm" onclick="location.reload()">Check again</button></div>`;
+    if (!status) return '';
+    const button = `<button class="btn btn-secondary btn-sm" data-suite-action="check-license">Check again</button>`;
+    if (status.state === 'revoked') {
+      return `<div class="pass-banner is-ended"><span class="pro-chip">ACCESS</span><span><b>This paid license is no longer active.</b> Your employees and DTRs are safe. ${esc(SUITE_NAME)} is running the Free version.</span>${button}</div>`;
+    }
+    const plan = esc(paidPlanName());
+    if (gate().pausedEdition()) {
+      return `<div class="pass-banner is-ended"><span class="pro-chip">${plan.toUpperCase()}</span><span><b>Your ${plan} license is still yours — it only needs an online check.</b> Connect this computer to the internet; it checks by itself within a few minutes, or press Check again. Until then ${plan} features are paused. Your employees and DTRs are safe.</span>${button}</div>`;
+    }
+    if (status.overdue) {
+      const days = status.days_left;
+      return `<div class="pass-banner"><span class="pro-chip">${plan.toUpperCase()}</span><span><b>Verification needed.</b> Connect this computer to the internet so your ${plan} license can be checked. ${plan} keeps working for <b>${days} more day${days === 1 ? '' : 's'}</b> without it.</span>${button}</div>`;
+    }
+    return '';
+  }
+
+  /** The Check again button: ask now, then say what happened. */
+  let checkingLicense = false;
+  async function checkLicenseNow(button) {
+    if (checkingLicense) return;
+    checkingLicense = true;
+    if (button) { button.disabled = true; button.textContent = 'Checking…'; }
+    const { answered } = await gate().checkNow();
+    checkingLicense = false;
+    if (button) { button.disabled = false; button.textContent = 'Check again'; }
+    if (answered) {
+      dialogs.toast(gate().access() && gate().access().state === 'revoked' ? 'Checked: this license is no longer active.' : `Checked: your ${paidPlanName()} license is active.`, 'success');
+      if (DTR.ui.shell) DTR.ui.shell.render();
+    } else {
+      dialogs.toast('Could not reach the license list. Check the internet connection and try again — the app also keeps trying by itself.', 'error');
+    }
   }
 
   /* ---------- the Free version (1.26.0) ---------- */
@@ -13161,7 +13195,7 @@ DTR.ui.getPro = (function () {
     }
   });
 
-  return { open, plans, contactHtml, choosePrint, tryBanner, chooseKeyFile, canPrint, passChip, passBanner, accessBanner, needStandard, needPro, needAddOn, lockChip, proOnlyChip, addOnChip, freeBanner, fixesUsedUp, fixesNote,
+  return { open, plans, contactHtml, choosePrint, tryBanner, chooseKeyFile, canPrint, passChip, passBanner, accessBanner, checkLicenseNow, paidPlanName, needStandard, needPro, needAddOn, lockChip, proOnlyChip, addOnChip, freeBanner, fixesUsedUp, fixesNote,
     betaBanner, wireBeta, sendBetaReport, askAfterUse, addOnOrBetaChip };
 })();
 
@@ -17917,7 +17951,7 @@ DTR.ui.home = (function () {
       <div class="blue-formats" aria-hidden="true">${['CSV','XLS','XLSX','TXT','DAT'].map(x => `<span class="blue-format"><i class="file-${x.toLowerCase()}">${x}</i>${x}</span>`).join('')}</div>
       ${DTR.demo.sampleButtonHtml()}
       <div class="blue-manual-start"><button class="btn btn-secondary" id="create-blank-dtr"><svg aria-hidden="true"><use href="#i-plus"/></svg>Create a blank DTR ${DTR.ui.getPro.proOnlyChip()}</button></div>
-      <div class="blue-setup">${icon('lock')} Works offline · Changes save automatically${DTR.licenseGate.isFree() ? ' · <button class="link" id="have-key">Have a key?</button>' : ''}</div>
+      <div class="blue-setup">${icon('lock')} Works offline · Changes save automatically${DTR.licenseGate.pausedEdition() ? ' · <button class="link" data-suite-action="check-license">Check my license</button>' : DTR.licenseGate.isFree() ? ' · <button class="link" id="have-key">Have a key?</button>' : ''}</div>
       ${month ? `<button class="link blue-resume" data-open="${esc(recent)}">Continue ${esc(title(month.period))} DTRs ${icon('arrow-right')}</button>` : ''}
     </section>`;
   }
@@ -17988,6 +18022,9 @@ DTR.ui.shell = (function () {
   const EDITION_TEXT = Object.freeze({ free: 'FREE', standard: 'STANDARD', pro: 'PRO' });
   function editionText() {
     if (DTR.config.DEMO_MODE) return 'DEMO';
+    // A paid plan waiting for its online check keeps its name (never a bare FREE; owner Dec-9).
+    const paused = DTR.licenseGate.pausedEdition();
+    if (paused) return `${EDITION_TEXT[paused] || EDITION_TEXT.pro} · VERIFICATION NEEDED`;
     return DTR.ui.getPro.passChip() || EDITION_TEXT[DTR.licenseGate.edition()] || EDITION_TEXT.free;
   }
   function render() {
@@ -18012,8 +18049,10 @@ DTR.ui.shell = (function () {
   function init() {
     // Both the DTR header and the School Tools header are redrawn during navigation.
     document.addEventListener('click', event => {
-      const action = event.target.closest('[data-suite-action]')?.dataset.suiteAction;
+      const button = event.target.closest('[data-suite-action]');
+      const action = button?.dataset.suiteAction;
       if (action === 'license') DTR.ui.getPro.chooseKeyFile();
+      if (action === 'check-license') DTR.ui.getPro.checkLicenseNow(button);
       if (action === 'updates') DTR.ui.update.openDialog();
     });
     render();
@@ -19188,9 +19227,12 @@ DTR.ui.masterSettings = (function () {
 
   function drawLicense(pane) {
     const info = DTR.licenseGate.info() || {};
-    const edition = { free: 'Free', standard: 'Standard', pro: 'Pro' }[DTR.licenseGate.edition()] || DTR.licenseGate.edition();
+    const { EDITION_NAMES } = DTR.config;
+    const paused = DTR.licenseGate.pausedEdition();
+    const edition = paused ? `${EDITION_NAMES[paused]} · verification needed` : (EDITION_NAMES[DTR.licenseGate.edition()] || DTR.licenseGate.edition());
+    const name = info.name || (paused ? info.suspended_name : '');   // a revoked license is not "licensed to" anyone
     pane.insertAdjacentHTML('beforeend', `<p class="ms-copy">${esc(SUITE_NAME)} <b>v${esc(DTR.config.APP_VERSION)}</b>${DTR.config.OWNER_BUILD ? ' · owner build' : ''}
-      · ${esc(edition)}${info.name ? ` · licensed to <b>${esc(info.name)}</b>` : ''}</p>`);
+      · ${esc(edition)}${name ? ` · licensed to <b>${esc(name)}</b>` : ''}</p>`);
   }
 
   function saveLeave(next, message) {
@@ -19406,7 +19448,7 @@ DTR.licenseGate = (function () {
     return Boolean(info && Array.isArray(info.add_ons) && info.add_ons.includes(id));
   }
 
-  /** Cached online-access result: active, grace, needs_internet or revoked. */
+  /** Cached online-access result { state: active|grace|needs_internet|revoked, days_left, overdue }. */
   const access = () => (info && info.access) || null;
 
   /** False only when a Pro pass has ended and there is no lifetime key: view, but no printing/PDF. */
@@ -19426,13 +19468,39 @@ DTR.licenseGate = (function () {
       .catch(() => printOk());
   }
 
-  /** The desktop checks in the background; notice a downgrade without making users reopen. */
+  /**
+   * "Check again" (and the connection coming back): the exe asks the owner's key list right
+   * now (desktop/launcher.py POST /license/check). Resolves { answered } — false when the list
+   * could not be reached. The page reloads when the edition changed (e.g. paused Pro is back).
+   */
+  function checkNow() {
+    if (!DTR.config.LICENSE_REQUIRED) return Promise.resolve({ answered: true });
+    const before = edition();
+    return fetch('/license/check', { method: 'POST', headers: { 'X-DTR-License': '1' } })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.licensed) info = data;
+        if (edition() !== before) location.reload();
+        return { answered: Boolean(data && data.answered) };
+      })
+      .catch(() => ({ answered: false }));
+  }
+
+  /** The desktop checks in the background; notice a change without making users reopen. */
   function startMonitor() {
     if (monitor || !DTR.config.LICENSE_REQUIRED) return;
     const poll = () => recheck();
     setTimeout(poll, 2000);
     monitor = setInterval(poll, 60000);
+    // Back online after an outage: check at once when a paid check is waiting.
+    window.addEventListener('online', () => { if (needsCheck()) checkNow(); });
   }
+
+  /** The plan this computer bought while its online check is overdue and paid features are paused ('' otherwise). */
+  const pausedEdition = () => (info && info.paused_edition) || '';
+
+  /** A paid license whose online check is overdue (still working) or ran out (paused). */
+  const needsCheck = () => Boolean(pausedEdition() || (access() && access().overdue));
 
   /** Free because a Pro pass ended (desktop/free.py): its {expires, ...}; null otherwise. */
   const endedPass = () => (isFree() && info && info.ended_pass) || null;
@@ -19451,7 +19519,7 @@ DTR.licenseGate = (function () {
     return activateKey(JSON.stringify({ code }));
   }
 
-  return { check, info: () => info, edition, isPro, isFree, hasAddOn, pass, access, endedPass, printOk, recheck, activateKey, activateCode };
+  return { check, info: () => info, edition, isPro, isFree, hasAddOn, pass, access, pausedEdition, needsCheck, endedPass, printOk, recheck, checkNow, activateKey, activateCode };
 })();
 
 </script>
