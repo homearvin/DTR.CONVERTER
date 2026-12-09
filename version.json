@@ -1,19 +1,19 @@
 {
-  "latest": "1.47.1",
+  "latest": "1.47.2",
   "released": "2026-12-09",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Attendance Records Excel XML files now import from their original .xml files. The app asks for review before skipping records with missing employee IDs or unreadable timestamps."
+    "List of Logs attendance spreadsheets with employee blocks now accept a Duration or Period date range. Recorded punches, repeated times, and blank days are preserved."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.1/School-Office-Tools-1.47.1-portable.zip",
-    "sha256": "248361cc0a8c8588c16975e1129dd93c2143bfe97db91ddcc3adc1f76adec888",
-    "size": 14500299,
-    "signature": "8B6PAXDtlVAYnEDz8O0fMA8PO+fMzS3v7RwA3k4ts5WtbAe2W856xYbGlBxQVZWTDeoY2PjGc2MG0ddBWJYXAQ=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.2/School-Office-Tools-1.47.2-portable.zip",
+    "sha256": "9165b123d997415178c493ca2967e1aa0a8541c960b1366d56cf14228ca6420b",
+    "size": 14499169,
+    "signature": "dq4jhjdbPFscL+Sb7vLApCYCrLtPcrFUXLBCpHYQtgAqhmOWv4qD81Uo+awX28mpeRzHWhw+3iv0Uc7PPRGZAQ=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.1/School-Office-Tools-1.47.1-setup.exe",
-    "sha256": "39ca0ce944ec8e1978250ee31845aace8f52c56455c86c4b358262727751f516",
-    "size": 16423326
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.47.2/School-Office-Tools-1.47.2-setup.exe",
+    "sha256": "d06e6ac69eb13dcbe3c2ba4b5b34294631465236d0b4d4b71634626fd701cb3a",
+    "size": 16421230
   }
 }

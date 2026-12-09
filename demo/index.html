@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.47.1',
+    APP_VERSION: '1.47.2',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -3656,7 +3656,7 @@ DTR.readers.standardReport = (function () {
   const cells = DTR.readers.cells;
   const TITLE = /^(?:attendance\s+record\s+report|employee\s+attendance\s+record)$/i;
   const LOG_TITLE = /^list\s+of\s+logs$/i;
-  const LOG_PERIOD_LABEL = /^Period\s*:$/i;
+  const LOG_PERIOD_LABEL = /^(?:Period|Duration)\s*:$/i;
   const LOG_ID_LABEL = /^No\s*:$/i;
   // Some devices append one parenthesized office caption to the actual date range.
   // Keep the range anchored: free text, extra ranges and broken captions still fail.
@@ -3710,7 +3710,7 @@ DTR.readers.standardReport = (function () {
       const start = m && validDate(`${m[1]}-${m[2]}-${m[3]}`);
       const end = m && validDate(`${m[4] || m[1]}-${m[5]}-${m[6]}`);
       if (!start || !end || start > end || start.slice(0, 7) !== end.slice(0, 7)) {
-        throw new Error('The List of Logs needs a valid Period within one month. Export one month per file.');
+        throw new Error('The List of Logs needs a valid Period or Duration within one month. Export one month per file.');
       }
       return { start, end };
     });
