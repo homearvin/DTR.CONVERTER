@@ -1,20 +1,19 @@
 {
-  "latest": "1.48.0",
-  "released": "2026-12-09",
+  "latest": "1.48.1",
+  "released": "2026-12-11",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Paid licenses now keep working for 30 days without internet (was 7), and the app re-checks your license by itself while it is open, including as soon as the internet comes back.",
-    "If your license still needs checking, the app now shows \"PRO - VERIFICATION NEEDED\" (or Standard) instead of FREE. Your license stays yours; the \"Check again\" button now really checks it."
+    "Added Attendance Summary workbooks with side-by-side Date and Week panels. The exported morning and afternoon IN/OUT columns fill the matching DTR boxes, including blank and repeated times."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.0/School-Office-Tools-1.48.0-portable.zip",
-    "sha256": "c207db9f7666d685694aad3b940889ec80900e25bffac84e3c446d41536e59c0",
-    "size": 13462918,
-    "signature": "fEO+GtnoBaWrO09D9bWzwgya6bmYCWFQmgRBU00XTeIxs7kTYZw/f2PBXqBZs6Snl17MyJq7zZeEGoaCsg3XAg=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.1/School-Office-Tools-1.48.1-portable.zip",
+    "sha256": "c5c4d5995fad54b6cca5f2b0543e1de38804ebcfe0efe8971e2e9a87ad606a3f",
+    "size": 14505367,
+    "signature": "2sAzlMjRT3ity1sYQOy/EsjH3V2uhLmebpKDOzjll24ie3kdeTHFFsIK4CQkEBeteIvVbCX0nKE1LsVz1oUYCA=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.0/School-Office-Tools-1.48.0-setup.exe",
-    "sha256": "96c31447a5d33b160207e09b7833077ccc71cee9002cc79a0a229c986bc72c64",
-    "size": 15397935
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.1/School-Office-Tools-1.48.1-setup.exe",
+    "sha256": "bf0534278a0081155ad840445c7a6fa9fcce9077a53b1e1cd71f9008e1a5ea2a",
+    "size": 16428143
   }
 }

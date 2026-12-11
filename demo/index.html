@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.48.0',
+    APP_VERSION: '1.48.1',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -2911,12 +2911,14 @@ DTR.config = Object.freeze({
     MONTHLY_STATEMENT: 'monthly-statement',
     EMPLOYEE_TABLE: 'employee-table',
     ATTENDANCE_EVENTS: 'attendance-events',
+    ATTENDANCE_SUMMARY: 'attendance-summary',
     ATTENDANCE_RECORDS: 'attendance-records',
     STAFF_TIMETABLE: 'staff-timetable', TIMESHEET: 'timesheet', ABNORMAL_REPORT: 'abnormal-report', UID_DAILY: 'uid-daily', DAILY_SUMMARY: 'daily-summary', DAILY_PAIRS: 'daily-pairs',
     CARD_REPORT: 'card-report', RECORD_REPORT: 'record-report', PUNCH_LOG: 'punch-log'
   }),
   FILE_FORMAT_LABELS: Object.freeze({
     'attendance-events': 'Attendance Records (event log)',
+    'attendance-summary': 'Attendance Summary (paired IN/OUT panels)',
     'school-dtr-pdf': 'School Daily Time Record PDF',
     manual: 'Manually created DTRs', timecard: 'Timecard Report',
     'clock-table': 'Attendance Clock Table',
@@ -4393,6 +4395,112 @@ DTR.readers.attendanceEvents = (function () {
 
 </script>
   <script>
+/* Attendance Summary: repeated employee sections with side-by-side dated IN/OUT panels. */
+window.DTR = window.DTR || {};
+DTR.readers = DTR.readers || {};
+DTR.readers.attendanceSummary = (function () {
+  const { FILE_FORMATS, TIME_SLOTS } = DTR.config;
+  const { daysInMonth, pad2 } = DTR.util;
+  const { cells } = DTR.readers;
+  const text = value => String(value ?? '').trim();
+  const title = row => row.some(value => /^attendance\s+summary$/i.test(text(value)));
+  const headings = ['date', 'week', 'in', 'out', 'in', 'out', 'in', 'out'];
+  const columns = row => row.flatMap((value, col) =>
+    /^date$/i.test(text(value)) && headings.every((label,i) =>
+      text(row[col+i]).toLowerCase().replace(/[()]/g, '') === label) ? [col] : []);
+  const matches = sheet => sheet.rows.some(title) && sheet.rows.some(row => columns(row).length === 2);
+  const metadata = /^(Name|ID|Date)\s*[:：]\s*(.*)$/i;
+  const range = /^(\d{2}|20\d{2})\.(\d{1,2})\.(\d{1,2})\s*[~～]\s*(\d{2}|20\d{2})\.(\d{1,2})\.(\d{1,2})$/;
+  const dayLabel = /^(\d{1,2})\.(\d{1,2})$/;
+  const clock = /^\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?$/i;
+  // The device shortens a year such as 2026 to 26.
+  const fullYear = value => Number(value) + (value.length === 2 ? 2000 : 0);
+
+  function section(rows, headingIndex, location) {
+    const fields = new Map();
+    for (const row of rows.slice(0, headingIndex)) {
+      for (const value of row) {
+        const match = metadata.exec(text(value));
+        if (match) fields.set(match[1].toLowerCase(), match[2].trim());
+      }
+    }
+    const id = cells.employeeId(fields.get('id'));
+    const dates = range.exec(fields.get('date') || '');
+    if (!id || !fields.has('name') || !dates) {
+      throw new Error(`${location}: the Attendance Summary needs a readable ID, Name and Date range.`);
+    }
+    const year = fullYear(dates[1]);
+    const endYear = fullYear(dates[4]);
+    const month = Number(dates[2]), first = Number(dates[3]), last = Number(dates[6]);
+    if (year !== endYear || month !== Number(dates[5]) || month < 1 || month > 12
+        || first < 1 || first > last || last > daysInMonth(year, month)) {
+      throw new Error(`${location}: the Attendance Summary needs a valid range within one month.`);
+    }
+    const isoFor = day => `${year}-${pad2(month)}-${pad2(day)}`;
+    const period = {start:isoFor(first), end:isoFor(last)};
+    const employee = {id, rawName:fields.get('name'), nameAsWritten:true, days:{}, kinds:{}, sourceSlots:{}, notes:{}};
+    const starts = columns(rows[headingIndex]);
+    for (const row of rows.slice(headingIndex + 1)) {
+      if (row.some(value => /^employee signature\s*[:：]/i.test(text(value)))) break;
+      for (const col of starts) {
+        if (!row.slice(col, col+8).some(value => text(value))) continue;
+        const day = dayLabel.exec(text(row[col]));
+        if (!day || Number(day[1]) !== month || Number(day[2]) < first || Number(day[2]) > last) {
+          throw new Error(`${location}: an Attendance Summary day is outside the stated range or unreadable.`);
+        }
+        const iso = isoFor(Number(day[2]));
+        if (Object.hasOwn(employee.days, iso)) throw new Error(`${location}: the Attendance Summary repeats a date.`);
+        employee.days[iso] = [];
+        employee.sourceSlots[iso] = [];
+        employee.kinds[iso] = [];
+        for (let slot = 0; slot < 6; slot++) {
+          const value = row[col+2+slot];
+          if (!text(value)) continue;
+          const time = (typeof value === 'number' || clock.test(text(value))) && cells.time(value);
+          if (!time) throw new Error(`${location}, ${iso}: the Attendance Summary contains an unreadable IN/OUT time.`);
+          employee.days[iso].push(time);
+          employee.sourceSlots[iso].push(TIME_SLOTS[slot] || null);
+          employee.kinds[iso].push(slot % 2 ? 'out' : 'in');
+          if (slot >= TIME_SLOTS.length) {
+            (employee.notes[iso] ||= []).push(`Source overtime ${slot % 2 ? 'OUT' : 'IN'} ${time} is kept in Day details.`);
+          }
+        }
+      }
+    }
+    if (Object.keys(employee.days).length !== last - first + 1) {
+      throw new Error(`${location}: the Attendance Summary has missing date rows. Export the complete report and try again.`);
+    }
+    return {employee, period};
+  }
+
+  function read(sheets) {
+    const result = {format:FILE_FORMATS.ATTENDANCE_SUMMARY, periodText:null, employees:[], warnings:[]};
+    const identities = new Set();
+    for (const sheet of sheets.filter(matches)) {
+      const starts = sheet.rows.flatMap((row, index) => title(row) ? [index] : []);
+      starts.forEach((start, index) => {
+        const rows = sheet.rows.slice(start + 1, starts[index+1]);
+        const heading = rows.findIndex(row => columns(row).length === 2);
+        const location = `${sheet.name}, section ${index + 1}`;
+        if (heading === -1) throw new Error(`${location}: the Attendance Summary needs both Date/Week and IN/OUT panels.`);
+        const {employee, period} = section(rows, heading, location);
+        if (identities.has(employee.id)) throw new Error(`${location}: the Attendance Summary repeats an employee ID.`);
+        if (result.periodText && (result.periodText.start !== period.start || result.periodText.end !== period.end)) {
+          throw new Error(`${location}: the Attendance Summary contains conflicting date ranges.`);
+        }
+        identities.add(employee.id);
+        result.employees.push(employee);
+        result.periodText = period;
+      });
+    }
+    return result;
+  }
+
+  return {id:FILE_FORMATS.ATTENDANCE_SUMMARY, detect:sheets => sheets.some(matches), read};
+})();
+
+</script>
+  <script>
 /* Attendance Records exports: employee blocks with four timestamp/status pairs per row.
  * The device spells the title "Attandence Records". Summary counts are not taps.
  */
@@ -5561,7 +5669,7 @@ DTR.parser = (function () {
   const R = DTR.readers;
 
   /* Most specific first: the Timecard Report also contains dates and times. */
-  const READERS = [R.timecard, R.clockTable, R.attendanceDetails, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceEvents, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
+  const READERS = [R.timecard, R.clockTable, R.attendanceDetails, R.attendanceGrid, R.standardReport, R.punchReport, R.monthlyStatement, R.employeeTable, R.attendanceEvents, R.attendanceSummary, R.attendanceRecords, R.timesheet, R.abnormalReport, R.uidDaily, R.dailySummary, R.dailyPairs, R.staffTimetable, R.cardReport, R.recordReport, R.punchLog];
   const TEXT_FILE = /\.(csv|txt|dat)$/i;
 
   class SourceFormatError extends Error {}
@@ -5717,7 +5825,7 @@ DTR.parser = (function () {
   /** One month of a read() result, in the shape the app saves and converts. */
   function forMonth(parsed, monthKey) {
     const month = parsed.months.find((m) => m.key === monthKey) || parsed.months[0];
-    const isReport = parsed.format === FILE_FORMATS.SCHOOL_DTR_PDF || parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE
+    const isReport = parsed.format === FILE_FORMATS.SCHOOL_DTR_PDF || parsed.format === FILE_FORMATS.TIMECARD || parsed.format === FILE_FORMATS.CLOCK_TABLE || parsed.format === FILE_FORMATS.ATTENDANCE_SUMMARY
       || parsed.format === FILE_FORMATS.ATTENDANCE_DETAILS || parsed.format === FILE_FORMATS.ATTENDANCE_GRID || parsed.format === FILE_FORMATS.STANDARD_REPORT || parsed.format === FILE_FORMATS.PUNCH_REPORT
       || parsed.format === FILE_FORMATS.MONTHLY_STATEMENT || parsed.format === FILE_FORMATS.EMPLOYEE_TABLE || parsed.format === FILE_FORMATS.STAFF_TIMETABLE || parsed.format === FILE_FORMATS.TIMESHEET || parsed.format === FILE_FORMATS.UID_DAILY || parsed.format === FILE_FORMATS.DAILY_SUMMARY || parsed.format === FILE_FORMATS.DAILY_PAIRS || parsed.format === FILE_FORMATS.ATTENDANCE_RECORDS || parsed.format === FILE_FORMATS.CARD_REPORT || parsed.format === FILE_FORMATS.RECORD_REPORT;
 
@@ -7065,11 +7173,11 @@ DTR.converter = (function () {
     row.tapKinds = (employee.kinds && employee.kinds[row.iso]) || [];
     row.notes = (employee.notes && employee.notes[row.iso]) || [];
 
-    // The PDF's labeled columns already identify each clock and each blank.
+    // Labeled source columns already identify each clock and each blank.
     const fixedColumns = !row.placementOverride && employee.sourceSlots?.[row.iso];
     const { placed, slots, extra } = fixedColumns
       ? { placed: Object.fromEntries(TIME_SLOTS.map(slot => [slot, row.taps[fixedColumns.indexOf(slot)] || ''])),
-          slots: fixedColumns, extra: [] }
+          slots: fixedColumns, extra: row.taps.filter((_, i) => !fixedColumns[i]) }
       : placeTaps(row.taps, row.tapKinds, placement);
     row.tapSlots = slots;
     row.extraTaps = extra;
@@ -13568,7 +13676,8 @@ DTR.ui.upload = (function () {
 
     if (opts.followUps) {
       if (data.warnings.length) await showWarnings(data.warnings);
-      if (data.format !== DTR.config.FILE_FORMATS.SCHOOL_DTR_PDF) await suggestTapRule();
+      const { SCHOOL_DTR_PDF, ATTENDANCE_SUMMARY } = DTR.config.FILE_FORMATS;
+      if (![SCHOOL_DTR_PDF, ATTENDANCE_SUMMARY].includes(data.format)) await suggestTapRule();
       await offerNames();
     }
     return data;
