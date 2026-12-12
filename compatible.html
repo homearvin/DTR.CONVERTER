@@ -338,7 +338,7 @@ const FORMATS = [
     name: 'Attendance Summary (paired IN/OUT panels)', brand: null, types: ['xml', 'xls', 'xlsx'],
     lookFor: 'Repeating Attendance Summary sections with Name, ID and Date, followed by side-by-side Date and Week panels with Morning, Afternoon and Overtime IN/OUT columns.',
     sample: [[['Date', 'hd'], ['Week', 'hd'], ['AM IN', 'hd'], ['AM OUT', 'hd'], ['PM IN', 'hd'], ['PM OUT', 'hd']], ['11.03', 'Tue', ['07:08', 'tm'], ['12:00', 'tm'], ['12:00', 'tm'], '']],
-    reads: ['Uses the four recorded morning and afternoon columns and keeps blanks and repeat clocks.', 'Overtime clocks stay in Day details. Payroll totals do not supply attendance times.']
+    reads: ['Uses the four recorded morning and afternoon columns and keeps blanks and repeat clocks. Supports text and Excel-formatted times.', 'Overtime clocks stay in Day details. Payroll totals do not supply attendance times.']
   },
   {
     name: 'Attendance Record (AllReport daily grid)', brand: null, types: ['xls', 'xlsx'],

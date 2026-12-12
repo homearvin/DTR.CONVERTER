@@ -1,19 +1,19 @@
 {
-  "latest": "1.48.1",
-  "released": "2026-12-11",
+  "latest": "1.48.2",
+  "released": "2026-12-12",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Added Attendance Summary workbooks with side-by-side Date and Week panels. The exported morning and afternoon IN/OUT columns fill the matching DTR boxes, including blank and repeated times."
+    "Attendance Summary imports now accept \"Employee signature\" footers without a colon and Excel-formatted clock cells. The original IN/OUT columns and blanks are preserved."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.1/School-Office-Tools-1.48.1-portable.zip",
-    "sha256": "c5c4d5995fad54b6cca5f2b0543e1de38804ebcfe0efe8971e2e9a87ad606a3f",
-    "size": 14505367,
-    "signature": "2sAzlMjRT3ity1sYQOy/EsjH3V2uhLmebpKDOzjll24ie3kdeTHFFsIK4CQkEBeteIvVbCX0nKE1LsVz1oUYCA=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.2/School-Office-Tools-1.48.2-portable.zip",
+    "sha256": "fa281d0e312ce2638df3704998ec9b2a1a12d937e0e26d7d7cc15d67782966bb",
+    "size": 14505481,
+    "signature": "ORAw7YaYkdcxBkfhKPyKOycnk15yNmQfqx585YzRK1Wb6VBcPLJgIfLNbjh+vNmUTNl59+BFCyG2dCs5YfpeCQ=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.1/School-Office-Tools-1.48.1-setup.exe",
-    "sha256": "bf0534278a0081155ad840445c7a6fa9fcce9077a53b1e1cd71f9008e1a5ea2a",
-    "size": 16428143
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.2/School-Office-Tools-1.48.2-setup.exe",
+    "sha256": "4dcd33268b760fceb323c7dec63cfb793ea81484f25a182ee3cce219d88b9c79",
+    "size": 16427896
   }
 }
