@@ -2516,7 +2516,7 @@ window.DTR = window.DTR || {};
 DTR.config = Object.freeze({
   APP_NAME: 'DTR Converter',
   APP_SUBTITLE: 'Biometric Timecard → CSC Form No. 48',
-    APP_VERSION: '1.48.2',
+    APP_VERSION: '1.48.3',
 
   /*
    * School Office Tools (owner build, Nov-26 2026): the app opens on a tools screen (js/ui/tools.js).
@@ -3658,6 +3658,10 @@ DTR.readers.standardReport = (function () {
   const { isBlank, pad2, daysInMonth, parseIsoDate } = DTR.util;
   const cells = DTR.readers.cells;
   const TITLE = /^(?:attendance\s+record\s+report|employee\s+attendance\s+record)$/i;
+  const TABLE_TITLE = /^attendance\s+record\s+table$/i;
+  const TABLE_PERIOD_LABEL = /^attendance\s+check\s+time\s*:$/i;
+  const TABLE_ID_LABEL = /^work\s+id\s*:$/i;
+  const TABLE_DEPT_LABEL = /^(?:Dep\.?|Dept\.?|Department)\s*:$/i;
   const LOG_TITLE = /^list\s+of\s+logs$/i;
   const LOG_PERIOD_LABEL = /^(?:Period|Duration)\s*:$/i;
   const LOG_ID_LABEL = /^No\s*:$/i;
@@ -3706,6 +3710,7 @@ DTR.readers.standardReport = (function () {
   // This export's "No" is the machine ID only inside its labelled raw-log blocks.
   // Do not use the Summary or Attendance Report cards: they contain derived values.
   const isLogList = sheet => sheet.rows.some(r => r.some(v => LOG_TITLE.test(text(v))));
+  const isRecordTable = sheet => sheet.rows.some(r => r.some(v => TABLE_TITLE.test(text(v))));
 
   function logPeriod(rows) {
     const periods = rows.filter(r => column(r, LOG_PERIOD_LABEL) !== -1).map(r => {
@@ -3724,6 +3729,9 @@ DTR.readers.standardReport = (function () {
   }
 
   function matches(sheet) {
+    if (isRecordTable(sheet)) return sheet.rows.some(r => column(r, TABLE_PERIOD_LABEL) !== -1)
+      && sheet.rows.some(r => column(r, TABLE_ID_LABEL) !== -1 && column(r, NAME_LABEL) !== -1
+        && column(r, TABLE_DEPT_LABEL) !== -1);
     if (isLogList(sheet)) return sheet.rows.some(r => column(r, LOG_PERIOD_LABEL) !== -1)
       && sheet.rows.some(r => column(r, LOG_ID_LABEL) !== -1 && column(r, NAME_LABEL) !== -1
         && column(r, DEPT_LABEL) !== -1);
@@ -3744,15 +3752,17 @@ DTR.readers.standardReport = (function () {
     return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month) ? iso : null;
   }
 
-  function periodFor(rows) {
-    const periods = rows.filter((r) => column(r, PERIOD_LABEL) !== -1).map((r) => {
-      const col = column(r, PERIOD_LABEL);
+  function periodFor(rows, label = PERIOD_LABEL) {
+    const periods = rows.filter((r) => column(r, label) !== -1).map((r) => {
+      const col = column(r, label);
       const inline = text(r[col]).replace(/^attendance\s+date\s*:/i, '').trim();
       const match = PERIOD.exec(/^attendance\s+date/i.test(text(r[col])) && inline ? inline : text(valueAfter(r, col)));
       const start = match && validDate(match[1]);
       const end = match && validDate(match[2]);
       if (!start || !end || start > end || start.slice(0, 7) !== end.slice(0, 7)) {
-        throw new Error('The Attendance Record Report needs a valid Att. Time range within one month. Export one month per file.');
+        throw new Error(label === TABLE_PERIOD_LABEL
+          ? 'The Attendance Record Table needs a valid Attendance Check Time range within one month. Export one month per file.'
+          : 'The Attendance Record Report needs a valid Att. Time range within one month. Export one month per file.');
       }
       return { start, end };
     });
@@ -3762,9 +3772,9 @@ DTR.readers.standardReport = (function () {
     return periods[0];
   }
 
-  function dayColumns(row) {
+  function dayColumns(row, minimum = 2) {
     const filled = row.filter((v) => !isBlank(v));
-    if (filled.length < 2 || !filled.every((v) => DAY.test(text(v)))) return null;
+    if (filled.length < minimum || !filled.every((v) => DAY.test(text(v)))) return null;
     const days = row.map((v) => DAY.test(text(v)) ? +v : null);
     if (new Set(filled.map(Number)).size !== filled.length) throw new Error('The Attendance Record Report has repeated day headings.');
     return days;
@@ -3789,44 +3799,57 @@ DTR.readers.standardReport = (function () {
       const cropped = !!croppedDays(sheet);
       const employeeRecord = sheet.rows.some(r => r.some(v => /^employee\s+attendance\s+record$/i.test(text(v))));
       const logList = isLogList(sheet);
-      const period = logList ? logPeriod(sheet.rows) : chosenPeriod(sheet, options);
+      const recordTable = isRecordTable(sheet);
+      const period = recordTable ? periodFor(sheet.rows, TABLE_PERIOD_LABEL)
+        : logList ? logPeriod(sheet.rows) : chosenPeriod(sheet, options);
+      const partialReport = logList || recordTable;
+      const idLabel = recordTable ? TABLE_ID_LABEL : logList ? LOG_ID_LABEL : ID_LABEL;
       if (cropped) result.warnings.push(`The file has no month/year. Used your selected period: ${period.start} to ${period.end}.`);
       if (result.periodText && (result.periodText.start !== period.start || result.periodText.end !== period.end)) {
         throw new Error('These Attendance Record Report sheets have different attendance periods. Export one month per file.');
       }
       result.periodText = period;
       const { year, month } = parseIsoDate(period.start);
+      const first = Number(period.start.slice(8)), last = Number(period.end.slice(8));
       const lastDay = daysInMonth(year, month);
       const isoFor = (day) => cells.date(`${year}-${pad2(month)}-${pad2(day)}`);
       let days = null;
       let employee = null;
       sheet.rows.forEach((row, index) => {
         const location = `${sheet.name} row ${index + 1}`;
-        const headerDays = dayColumns(row);
-        if (headerDays) { days = headerDays; return; }
-        const idCol = column(row, logList ? LOG_ID_LABEL : ID_LABEL);
+        const headerDays = dayColumns(row, recordTable ? 1 : 2);
+        if (headerDays) {
+          if (recordTable) {
+            const covered = headerDays.filter(Boolean);
+            if (covered.length !== last - first + 1 || covered.some((day, i) => day !== first + i)) {
+              throw new Error(`${location}: day headings do not match the Attendance Check Time range.`);
+            }
+          }
+          days = headerDays;
+          return;
+        }
+        const idCol = column(row, idLabel);
         if (idCol !== -1) {
           const nameCol = column(row, NAME_LABEL);
-          const deptCol = column(row, DEPT_LABEL);
+          const deptCol = column(row, recordTable ? TABLE_DEPT_LABEL : DEPT_LABEL);
           const id = cells.employeeId(valueAfter(row, idCol, nameCol));
           if ((!days && !employeeRecord) || !id || nameCol <= idCol || deptCol <= nameCol) {
             throw new Error(`${location}: the employee ID, name labels or day headings could not be read.`);
           }
           if (employeeRecord) days = null; // This variant puts each day heading AFTER its employee header.
           employee = byId.get(id);
-          if (employee && (cropped || logList) && employee.rawName !== text(valueAfter(row, nameCol, deptCol)).replace(/\s+/g, ' ')) {
+          if (employee && (cropped || partialReport) && employee.rawName !== text(valueAfter(row, nameCol, deptCol)).replace(/\s+/g, ' ')) {
             throw new Error(`${location}: the same employee ID has conflicting names. Check the source file.`);
           }
           if (!employee) {
             const rawName = text(valueAfter(row, nameCol, deptCol)).replace(/\s+/g, ' ');
             employee = { id, rawName, days: {} };
-            // Owner confirmed these raw-log names should print exactly as written.
-            if (logList) employee.nameAsWritten = true;
+            if (partialReport) employee.nameAsWritten = true;
             // Empty tap rows are removed by SheetJS; keep the listed employee anyway.
             for (let day = 1; day <= lastDay; day++) {
               const iso = isoFor(day);
               // Partial raw-log exports must not replace saved days outside their period.
-              if (!logList || iso >= period.start && iso <= period.end) employee.days[iso] = [];
+              if (!partialReport || iso >= period.start && iso <= period.end) employee.days[iso] = [];
             }
             byId.set(id, employee);
             result.employees.push(employee);
@@ -3834,6 +3857,7 @@ DTR.readers.standardReport = (function () {
           return;
         }
         if (row.some((v) => TITLE.test(text(v))) || column(row, PERIOD_LABEL) !== -1
+          || recordTable && (row.some(v => TABLE_TITLE.test(text(v))) || column(row, TABLE_PERIOD_LABEL) !== -1)
           || logList && (row.some(v => LOG_TITLE.test(text(v))) || column(row, LOG_PERIOD_LABEL) !== -1)) return;
         if (!employee) {
           if (days && row.some((v) => !isBlank(v))) throw new Error(`${location}: attendance cells have no employee header.`);
@@ -3853,7 +3877,7 @@ DTR.readers.standardReport = (function () {
             result.warnings.push(`${sheet.name}, employee ${employee.id}, ${iso}: ${note}`);
             return;
           }
-          if (logList && typeof value === 'number' && (!Number.isFinite(value) || value < 0 || value >= 1)) {
+          if (partialReport && typeof value === 'number' && (!Number.isFinite(value) || value < 0 || value >= 1)) {
             throw new Error(`${location}, day ${day}: an attendance number is not a readable clock time.`);
           }
           employee.days[iso].push(...timesIn(value, `${location}, day ${day}`));

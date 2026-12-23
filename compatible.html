@@ -347,6 +347,12 @@ const FORMATS = [
     reads: ['Recorded times in each day cell, including repeat taps', 'Employee IDs keep their leading zeros. Employees with blank attendance stay on the list.']
   },
   {
+    name: 'Attendance Record Table (Attendance Check Time)', brand: null, types: ['xls', 'xlsx'],
+    lookFor: 'Attendance Record Table with an Attendance Check Time range and Work ID, Name, and Dep. labels above numbered day columns.',
+    sample: [[['Work ID:', 'hd'], '0007', ['Name:', 'hd'], 'Sample Employee'], [['07:1512:0017:10', 'tm']]],
+    reads: ['Imports the recorded punches from the Attendance Record Table.', 'Keeps blank days and employees with no punches within the report period.']
+  },
+  {
     name: 'Attendance Record Report', brand: null, types: ['xls', 'xlsx'],
     lookFor: 'Title <code>Attendance Record Report</code> with an <code>Att. Time</code> range and <code>ID: · Name: · Dept.:</code>, or <code>List of Logs</code> with a <code>Period</code> or <code>Duration</code> range (optionally followed by a school/office label in parentheses) and <code>No: · Name: · Dept:</code> above day columns.',
     sample: [

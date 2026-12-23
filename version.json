@@ -1,19 +1,19 @@
 {
-  "latest": "1.48.2",
-  "released": "2026-12-12",
+  "latest": "1.48.3",
+  "released": "2026-12-23",
   "download_url": "https://homearvin.github.io/DTR.CONVERTER/#get",
   "changes": [
-    "Attendance Summary imports now accept \"Employee signature\" footers without a colon and Excel-formatted clock cells. The original IN/OUT columns and blanks are preserved."
+    "Supports Standard Report workbooks with an Attendance Record Table, Attendance Check Time range, and Work ID. Punches come from the detailed record sheet and use the report’s date range."
   ],
   "package": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.2/School-Office-Tools-1.48.2-portable.zip",
-    "sha256": "fa281d0e312ce2638df3704998ec9b2a1a12d937e0e26d7d7cc15d67782966bb",
-    "size": 14505481,
-    "signature": "ORAw7YaYkdcxBkfhKPyKOycnk15yNmQfqx585YzRK1Wb6VBcPLJgIfLNbjh+vNmUTNl59+BFCyG2dCs5YfpeCQ=="
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.3/School-Office-Tools-1.48.3-portable.zip",
+    "sha256": "fdbc375667184c35c0c87120edf2cf9f66eb0b176c447b9cb9f8518f60fc7696",
+    "size": 14502637,
+    "signature": "BLGKoi7X4akyaVdkpgBQz7GdP4p5q1THku5fGAtGVsGXZC1uHYmElFm66xbB+vidhnxQsPrXjrobX1QcaP3gCg=="
   },
   "installer": {
-    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.2/School-Office-Tools-1.48.2-setup.exe",
-    "sha256": "4dcd33268b760fceb323c7dec63cfb793ea81484f25a182ee3cce219d88b9c79",
-    "size": 16427896
+    "url": "https://github.com/homearvin/DTR.CONVERTER/releases/download/v1.48.3/School-Office-Tools-1.48.3-setup.exe",
+    "sha256": "a8ef1b1f369c4879bcd9f54e57c39f11c00ab54635b9d98c9e95c38937396eb6",
+    "size": 16425188
   }
 }
